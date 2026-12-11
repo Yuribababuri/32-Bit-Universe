@@ -86,6 +86,8 @@ button b{display:inline-block;width:18px;opacity:.6;font-weight:400}
   <div class="row" id="speed"><button data-sp="0" title="Pause (space)">II</button><button data-sp="1" class="on">1×</button><button data-sp="4">4×</button><button data-sp="40">40×</button><button data-sp="400">400×</button></div>
   <div class="lab">Zoom</div>
   <div class="row"><button id="zin" title="Zoom in (+)">+</button><button id="zout" title="Zoom out (−)">−</button><button id="zuni" title="Fly out to the universe (U)">All</button></div>
+  <div class="lab">View</div>
+  <div class="row" id="view"><button data-view="0" class="on" title="Gas coloured by element">Gas</button><button data-view="1" title="Gas coloured by density (V): dark blue is thin, orange and white are dense">Density</button></div>
   <div class="lab">Pixel size</div>
   <div class="row" id="pix"><button data-px="2">S</button><button data-px="3" class="on">M</button><button data-px="5">L</button></div>
   <div class="lab">Drag to orbit. Right-drag or WASD to pan. Scroll to zoom. Double-click anything to fly to it.</div>
@@ -144,10 +146,6 @@ function Grid(n,ext,G,soft){const cell=2*ext/n,cnt=new Float32Array(n*n),fx=new 
 // Gas exists everywhere: an endless lattice drawn only around the camera at a level of detail that matches the zoom.
 const SL=.25,LYU=1470,UEXT=1.22e6,MAXD=9e5,CELL=270,BRAD=135,S0=.55,HS=32;let awake=false,nid=1,galaxies=[],gid=1,edits=[];
 const hh=(i,j,l,k)=>{let h=Math.imul(i|0,374761393)^Math.imul(j|0,668265263)^Math.imul(l+3,1597334677)^Math.imul(k+7,1274126177);h=Math.imul(h^h>>>13,1103515245);h^=h>>>16;h=Math.imul(h^h>>>15,2246822519);h^=h>>>13;return(h>>>0)/4294967296};
-const webA=()=>Math.min(1,T/1500);
-function dens(x,z){let d=1;const A=webA();
- if(A>0){const c=x/900,e=z/900,r=Math.abs(Math.sin(c*.9+Math.sin(e*.7)*2.1)*Math.sin(e*1.1+Math.sin(c*.8)*1.7))+.5*Math.abs(Math.sin(c*2.3+e*1.9)*Math.sin(e*2.1-c*1.3)),w=1-Math.min(1,r/1.2);d=Math.max(.04,1+A*(5*w*w*w*w-.85))}
- for(const q of edits){const dx=x-q.x,dz=z-q.z,r2=dx*dx+dz*dz;if(r2<q.r*q.r*9)d+=q.a*Math.exp(-r2/(q.r*q.r))}return d}
 function latticePt(i,j,l){const s=S0*2**l;return[(i+.5+(hh(i,j,l,0)-.5)*.35)*s,(hh(i,j,l,1)-.5)*Math.min(s*1.1,900),(j+.5+(hh(i,j,l,2)-.5)*.35)*s]}
 function findGalaxies(){const S=bodies.filter(b=>b.kind!=='cloud'),par=S.map((_,i)=>i),f=i=>{while(par[i]!==i)i=par[i]=par[par[i]];return i},cell=60,map=new Map();
  S.forEach((b,i)=>{const k=Math.floor(b.x/cell)+','+Math.floor(b.z/cell);if(!map.has(k))map.set(k,[]);map.get(k).push(i)});
@@ -157,6 +155,71 @@ function findGalaxies(){const S=bodies.filter(b=>b.kind!=='cloud'),par=S.map((_,
   const old=galaxies.find(o=>!out.some(q=>q.id===o.id)&&Math.hypot(o.x-x,o.z-z)<Math.max(o.r,r)+30);out.push({id:old?old.id:gid++,x,y,z,r:Math.max(r,25),n:g.length,pl:g.reduce((s,b)=>s+b.planets.length,0),born:old?old.born:T});
   if(!old){log('A galaxy has formed itself: '+g.length+' stars are now bound together by gravity. Zoom out to see it.','#ffe0a0');mile('galaxy')}}
  galaxies=out}
+// ---------- simulated gas density and gravity ----------
+// Gas density is simulated on two scales. A coarse grid spans the whole universe: gravity pulls gas into a cosmic web and pressure pushes back.
+// Around stars and the camera, finer patches of gas tracers fall toward dense gas and toward stars, and stars eat the gas they sit in.
+function boxBlur(a,o,t,n,r,wrap){const w=1/(2*r+1);for(let pass=0;pass<2;pass++){const src=pass?t:a,dst=pass?o:t;
+  for(let i=0;i<n;i++){let s=0;for(let k=-r;k<=r;k++){let j=k;if(wrap)j=(j+n)%n;else j=Math.max(0,j);s+=pass?src[j*n+i]:src[i*n+j]}
+   for(let j=0;j<n;j++){if(pass)dst[j*n+i]=s*w;else dst[i*n+j]=s*w;let ja=j+r+1,jb=j-r;if(wrap){ja%=n;jb=(jb+n)%n}else{ja=Math.min(n-1,ja);jb=Math.max(0,jb)}s+=(pass?src[ja*n+i]-src[jb*n+i]:src[i*n+ja]-src[i*n+jb])}}}}
+function gravField(rho,gx,gz,n,wrap,scales,tmp,bl){gx.fill(0);gz.fill(0);
+ for(const sc of scales){boxBlur(rho,bl,tmp,n,sc,wrap);const k=sc*.5;
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++){let ip=i+1,im=i-1,jp=j+1,jm=j-1;if(wrap){ip%=n;im=(im+n)%n;jp%=n;jm=(jm+n)%n}else{ip=Math.min(n-1,ip);im=Math.max(0,im);jp=Math.min(n-1,jp);jm=Math.max(0,jm)}
+   gx[i*n+j]+=(bl[ip*n+j]-bl[im*n+j])*k;gz[i*n+j]+=(bl[i*n+jp]-bl[i*n+jm])*k}}}
+// whole-universe gas: starts perfectly even, with tiny random drifts that gravity amplifies once time begins
+const GFP={VA:.04,G:.0008,CS2:.004},LFP={G:.03,P:.3};
+const GF=(()=>{const n=128,cell=2*UEXT/n,nn=n*n,rho=new Float32Array(nn).fill(1),u=new Float32Array(nn),w=new Float32Array(nn),gx=new Float32Array(nn),gz=new Float32Array(nn),tmp=new Float32Array(nn),bl=new Float32Array(nn),px=new Float32Array(nn),pz=new Float32Array(nn),f=new Float32Array(nn);
+ const psi=new Float32Array(nn);for(let i=0;i<nn;i++)psi[i]=hh(i/n|0,i%n,40,0)-.5;boxBlur(psi,bl,tmp,n,3,1);boxBlur(bl,psi,tmp,n,2,1);
+ for(let i=0;i<n;i++)for(let j=0;j<n;j++){u[i*n+j]=-(psi[(i+1)%n*n+j]-psi[(i+n-1)%n*n+j])*GFP.VA;w[i*n+j]=-(psi[i*n+(j+1)%n]-psi[i*n+(j+n-1)%n])*GFP.VA}
+ let acc=0,peak=1;const G=GFP.G,CS2=GFP.CS2,DT=1;
+ function adv(){// donor-cell advection, x then z, mass-conserving
+  f.fill(0);for(let i=0;i<n;i++){const ip=(i+1)%n;for(let j=0;j<n;j++){const a=i*n+j,b=ip*n+j,v=(u[a]+u[b])*.5*DT,fl=v>0?rho[a]*v:rho[b]*v;f[a]-=fl;f[b]+=fl}}for(let k=0;k<nn;k++)rho[k]+=f[k];
+  f.fill(0);for(let i=0;i<n;i++)for(let j=0;j<n;j++){const a=i*n+j,b=i*n+(j+1)%n,v=(w[a]+w[b])*.5*DT,fl=v>0?rho[a]*v:rho[b]*v;f[a]-=fl;f[b]+=fl}for(let k=0;k<nn;k++)rho[k]=Math.max(.02,rho[k]+f[k])}
+ function tick(){gravField(rho,gx,gz,n,1,[1,2,4,8,16],tmp,bl);boxBlur(rho,bl,tmp,n,1,1);const d=Math.exp(-.02*DT);peak=0;
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++){const k=i*n+j,r=Math.max(.05,bl[k]);
+   const pk=CS2*(1/r+1);let a=(u[k]+DT*(G*gx[k]-pk*(bl[(i+1)%n*n+j]-bl[(i+n-1)%n*n+j])*.5))*d,c=(w[k]+DT*(G*gz[k]-pk*(bl[i*n+(j+1)%n]-bl[i*n+(j+n-1)%n])*.5))*d;
+   const s=Math.hypot(a,c);if(s>.3){a*=.3/s;c*=.3/s}u[k]=a;w[k]=c;if(rho[k]>peak)peak=rho[k]}adv()}
+ return{n,cell,rho,u,w,gx,gz,get peak(){return peak},
+  step(dt){acc+=dt;while(acc>=1){acc-=1;tick()}},// one gas update per second of game time
+  at(x,z){const fi=(x+UEXT)/cell-.5,fj=(z+UEXT)/cell-.5,i0=Math.floor(fi),j0=Math.floor(fj),a=fi-i0,b=fj-j0,I=k=>(k%n+n)%n,i1=I(i0+1),j1=I(j0+1),ia=I(i0),ja=I(j0);
+   return(rho[ia*n+ja]*(1-a)+rho[i1*n+ja]*a)*(1-b)+(rho[ia*n+j1]*(1-a)+rho[i1*n+j1]*a)*b}}})();
+// finer gas patches: Lagrangian tracers that fall toward dense gas and stars. Each patch is 960 U (1.4 million ly) wide.
+const LFE=480,LFN=96,LFC=2*LFE/LFN,LFK=.6;// LFK: tracer mass eaten per solar mass a star accretes
+function LField(ci,cj){const n=LFN,nn=n*n,cx=ci*2*LFE,cz=cj*2*LFE,x0=cx-LFE,z0=cz-LFE,dx=new Float32Array(nn),dz=new Float32Array(nn),vx=new Float32Array(nn),vz=new Float32Array(nn),m=new Float32Array(nn),m0=new Float32Array(nn),
+  rho=new Float32Array(nn),gx=new Float32Array(nn),gz=new Float32Array(nn),tmp=new Float32Array(nn),bl=new Float32Array(nn),sm=new Float32Array(nn),head=new Int32Array(nn),next=new Int32Array(nn);
+ const W=i=>(i%n+n)%n;let mu=0;for(let i=0;i<n;i++)for(let j=0;j<n;j++){const k=i*n+j;m0[k]=m[k]=GF.at(x0+(i+.5)*LFC,z0+(j+.5)*LFC);mu+=m[k]}mu/=nn;
+ const F={ci,cj,key:ci+','+cj,cx,cz,x0,z0,mu,rho:sm,dx,dz,m,m0,gx,gz,used:T,acc:0,
+  deposit(){rho.fill(0);head.fill(-1);for(let k=0;k<nn;k++){const ex=((k/n|0)+.5)*LFC+dx[k],ez=(k%n+.5)*LFC+dz[k],fi=ex/LFC-.5,fj=ez/LFC-.5,i0=Math.floor(fi),j0=Math.floor(fj),a=fi-i0,b=fj-j0;
+    for(const[ii,jj,wt]of[[i0,j0,(1-a)*(1-b)],[i0+1,j0,a*(1-b)],[i0,j0+1,(1-a)*b],[i0+1,j0+1,a*b]])rho[W(ii)*n+W(jj)]+=m[k]*wt;
+    const c=W(Math.round(fi))*n+W(Math.round(fj));next[k]=head[c];head[c]=k}},
+  tick(dt){this.deposit();const gas=sm;boxBlur(rho,gas,tmp,n,1,1);
+   for(const b of bodies){if(b.kind==='cloud')continue;const i=Math.floor((b.x*SL-x0)/LFC),j=Math.floor((b.z*SL-z0)/LFC);if(i>=0&&j>=0&&i<n&&j<n)rho[i*n+j]+=gm(b.mass)*1.5*mu}
+   gravField(rho,gx,gz,n,1,[1,2,4,8,16],tmp,bl);const G=LFP.G*LFC/mu,P=LFP.P*LFC,d=Math.exp(-.08*dt);
+   for(let k=0;k<nn;k++){const ex=((k/n|0)+.5)*LFC+dx[k],ez=(k%n+.5)*LFC+dz[k],i=W(Math.round(ex/LFC-.5)),j=W(Math.round(ez/LFC-.5)),c=i*n+j,r=Math.max(.05*mu,gas[c]),pk=P*(1/r+1/mu);
+    let ax=G*gx[c]-pk*(gas[W(i+1)*n+j]-gas[W(i-1)*n+j])*.5,az=G*gz[c]-pk*(gas[i*n+W(j+1)]-gas[i*n+W(j-1)])*.5;
+    vx[k]=(vx[k]+ax*dt)*d;vz[k]=(vz[k]+az*dt)*d;const s=Math.hypot(vx[k],vz[k]),vm=LFC*.5;if(s>vm){vx[k]*=vm/s;vz[k]*=vm/s}
+    dx[k]+=vx[k]*dt;dz[k]+=vz[k]*dt}},
+  step(dt){this.acc+=dt;while(this.acc>=.25){this.acc-=.25;this.tick(.25)}},
+  inside(x,z){return x>=x0&&z>=z0&&x<x0+2*LFE&&z<z0+2*LFE},
+  taper(qx,qz){const e=Math.min(qx-x0,x0+2*LFE-qx,qz-z0,z0+2*LFE-qz)/(LFE*.25);return e>=1?1:e<=0?0:e*e*(3-2*e)},
+  // where gas that started at (qx,qz) is now, and how much of it is left after stars fed on it
+  move(qx,qz){const fi=(qx-x0)/LFC-.5,fj=(qz-z0)/LFC-.5,i0=Math.max(0,Math.min(n-2,Math.floor(fi))),j0=Math.max(0,Math.min(n-2,Math.floor(fj))),a=Math.min(1,Math.max(0,fi-i0)),b=Math.min(1,Math.max(0,fj-j0)),k=i0*n+j0,t=this.taper(qx,qz);
+   const L=(A)=>(A[k]*(1-a)+A[k+n]*a)*(1-b)+(A[k+1]*(1-a)+A[k+n+1]*a)*b;return[qx+L(dx)*t,qz+L(dz)*t,L(m)/Math.max(1e-6,L(m0))]},
+  // gas density here compared with the patch's starting average
+  ratio(x,z){const i=Math.floor((x-x0)/LFC),j=Math.floor((z-z0)/LFC);if(i<0||j<0||i>=n||j>=n)return 1;const t=this.taper(x,z);return 1+(sm[i*n+j]/mu-1)*t},
+  pull(x,z){const i=Math.floor((x-x0)/LFC),j=Math.floor((z-z0)/LFC);if(i<0||j<0||i>=n||j>=n)return[0,0];const t=this.taper(x,z),G=LFP.G*LFC/mu;return[gx[i*n+j]*G*t,gz[i*n+j]*G*t]},
+  kick(x,z,r,str){for(let k=0;k<nn;k++){const ex=x0+((k/n|0)+.5)*LFC+dx[k]-x,ez=z0+(k%n+.5)*LFC+dz[k]-z,d=Math.hypot(ex,ez);if(d<r*2&&d>.01){const a=str*(1-d/(r*2))/d;vx[k]-=ex*a;vz[k]-=ez*a}}},
+  eat(x,z,amt){const ci=Math.round((x-x0)/LFC-.5),cj=Math.round((z-z0)/LFC-.5);let tot=0;const L=[];
+   for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const i=W(ci+a),j=W(cj+b);for(let k=head[i*n+j];k>=0;k=next[k]){L.push(k);tot+=m[k]}}
+   if(tot<=1e-6)return 0;const f=Math.min(.6,amt/tot);for(const k of L)m[k]*=1-f;return f*tot}};
+ F.deposit();boxBlur(rho,sm,tmp,n,1,0);return F}
+const lfs=new Map();
+function lfAt(x,z){const ci=Math.round(x/(2*LFE)),cj=Math.round(z/(2*LFE));return lfs.get(ci+','+cj)}
+function lfEnsure(x,z){const ci=Math.round(x/(2*LFE)),cj=Math.round(z/(2*LFE)),k=ci+','+cj;let f=lfs.get(k);if(!f){if(Math.abs(ci*2*LFE)>UEXT||Math.abs(cj*2*LFE)>UEXT)return null;f=LField(ci,cj);lfs.set(k,f);
+  if(lfs.size>6){let o=null;for(const g of lfs.values())if(g!==f&&(!o||g.used<o.used))o=g;lfs.delete(o.key)}}f.used=T;return f}
+let lfT=1;function fieldsStep(dt){GF.step(dt);lfT+=dt;if(lfT>1){lfT=0;for(const b of bodies)lfEnsure(b.x*SL,b.z*SL);if(cam.dist<3000)lfEnsure(cam.F[0],cam.F[2])}for(const f of lfs.values())f.step(dt)}
+// gas density at a point, in multiples of the universe's average
+function densG(x,z){let d=GF.at(x,z);for(const q of edits){const dx=x-q.x,dz=z-q.z,r2=dx*dx+dz*dz;if(r2<q.r*q.r*9)d+=q.a*Math.exp(-r2/(q.r*q.r))}return Math.max(.02,d)}
+function dens(x,z){const f=lfAt(x,z);return densG(x,z)*(f?Math.max(.02,f.ratio(x,z)):1)}
 // ================= gas and star simulation =================
 const N=18000,PM=.02,GL=500,EPS2=9;
 const px=new Float32Array(N),py=new Float32Array(N),pz=new Float32Array(N),vx=new Float32Array(N),vy=new Float32Array(N),vz=new Float32Array(N),pe=new Uint8Array(N),alive=new Uint8Array(N),heat=new Float32Array(N);
@@ -172,9 +235,11 @@ function visR(b){const m=b.mass;switch(b.kind){case'cloud':return 1.6+2.6*Math.c
 function sampleIMF(d){const mn=.12*Math.pow(d,1.3);return Math.min(90,mn*Math.pow(1-Math.random()*.999,-1/.65))}
 const name=b=>(b.kind==='star'?cls(b.mass)[1]+'-type star ':b.kind==='cloud'?'Cloud ':b.kind==='proto'?'Protostar ':b.kind==='wd'?'White dwarf ':b.kind==='ns'?'Neutron star ':b.kind==='bh'?'Black hole ':'Brown dwarf ')+'#'+b.id;
 const gm=m=>m<3?m:3+Math.log1p(m-3);
-let bub=null;const snaps=new Map();
+let bub=null,dview=false;const snaps=new Map();
+// density view colours: thin gas dark blue, average violet, dense gas orange to white
+const dcol=d=>{const t=Math.max(0,Math.min(1,(Math.log2(Math.max(d,.01))+3)/6)),S=[[.05,.1,.45],[.35,.3,.95],[1,.55,.15],[1,1,.9]],u=t*3,k=Math.min(2,Math.floor(u)),f=u-k;return[0,1,2].map(c=>S[k][c]+(S[k+1][c]-S[k][c])*f)};
 function spawnBubble(ci,cj){alive.fill(0);const O=[ci*CELL,0,cj*CELL],ox=O[0]*SL,oz=O[2]*SL,r0=BRAD*SL;let i=0;
- for(let a=Math.floor((ox-r0)/S0);a<=Math.ceil((ox+r0)/S0);a++)for(let c=Math.floor((oz-r0)/S0);c<=Math.ceil((oz+r0)/S0);c++){if(i>=N-4000)break;const p=latticePt(a,c,0),dx=p[0]-ox,dz=p[2]-oz;if(dx*dx+dz*dz>r0*r0)continue;const d=dens(p[0],p[2]);if(hh(a,c,0,3)>d)continue;
+ const rm=r0+30;for(let a=Math.floor((ox-rm)/S0);a<=Math.ceil((ox+rm)/S0);a++)for(let c=Math.floor((oz-rm)/S0);c<=Math.ceil((oz+rm)/S0);c++){if(i>=N-4000)break;const p=latticePt(a,c,0);let mr=1;const f=lfAt(p[0],p[2]);if(f){const q=f.move(p[0],p[2]);p[0]=q[0];p[2]=q[1];mr=q[2]}const dx=p[0]-ox,dz=p[2]-oz;if(dx*dx+dz*dz>r0*r0)continue;if(hh(a,c,0,3)>densG(latticePt(a,c,0)[0],latticePt(a,c,0)[2])*mr)continue;const d=dens(p[0],p[2]);
   const e=hh(a,c,0,4)<.08?1:0;spawn(i++,dx/SL,p[1]/SL,dz/SL,0,0,0,e);if(d>1.3&&hh(a,c,0,5)<(d-1)*.5&&i<N-4000)spawn(i++,dx/SL+.7,p[1]/SL,dz/SL+.7,0,0,0,e)}
  free=i;return{ci,cj,O,key:ci+','+cj}}
 function saveBub(){if(!bub)return;snaps.delete(bub.key);snaps.set(bub.key,{ci:bub.ci,cj:bub.cj,O:bub.O,key:bub.key,a:[px,py,pz,vx,vy,vz].map(x=>x.slice()),pe:pe.slice(),alive:alive.slice()});if(snaps.size>10)snaps.delete(snaps.keys().next().value)}
@@ -232,8 +297,9 @@ function collide(a,b){
  if(K==='wd'&&Q==='wd'){merge(a,b);if(a.mass>1.4)typeIa(a,'Two white dwarfs merged.');return}
  if(K==='wd'||Q==='wd'){const w=K==='wd'?a:b,s=K==='wd'?b:a;if(s.mass>w.mass*1.5){merge(s,w);log(name(s)+' engulfed a white dwarf.','#e8f4ff');return}w.mass+=s.mass;s.dead=1;if(w.mass>1.4)typeIa(w,'It swallowed a companion star.');return}
  if(K==='ns'||Q==='ns'){const n=K==='ns'?a:b,s=K==='ns'?b:a;n.mass+=s.mass*.5;eject(n,s.mass*.5,compRec(s),20,30,300);s.dead=1;flash(n,'#9cc8ff',20,1.2,3);log('Neutron star #'+n.id+' shredded '+name(s)+'.','#9cc8ff');if(n.mass>2.3){n.kind='bh';log('Overfed, it collapsed into a black hole.','#ff8a30');mile('bh')}return}
- const tot=a.mass+b.mass;eject(a,tot*.05,REC.mg,16,30,200);flash(a,'#ffffff',28,1.5,3);shock(a,18,36,1.2);
- const lost=b.planets.length;merge(a,b);a.mass=tot*.95;if(a.kind!=='star'&&a.mass>=.08){a.kind='proto';a.tc=Math.max(a.tc,9)}
+ // the merged star always ends up heavier than the bigger of the two: only part of the smaller one splashes out
+ const tot=a.mass+b.mass,spill=Math.min(tot*.05,b.mass*.3);eject(a,spill,REC.mg,16,b.mass>.5?30:6,200);flash(a,'#ffffff',b.mass>.5?28:12,1.5,3);if(b.mass>.5)shock(a,18,36,1.2);
+ const lost=b.planets.length;merge(a,b);a.mass=tot-spill;if(a.kind!=='star'&&a.mass>=.08){a.kind='proto';a.tc=Math.max(a.tc,9)}
  if(a.kind==='star'){a.age*=.5;a.life=life(a.mass);if(a.ph==='giant')a.ph='main'}
  log('STELLAR COLLISION! Two stars merged into a '+a.mass.toFixed(2)+' M☉ '+(a.kind==='star'?cls(a.mass)[1]+'-type star':'body')+(a.mass>=8?'. It is massive enough to go supernova.':'.')+(lost?' '+lost+' planet'+(lost>1?'s were':' was')+' lost.':''),'#ffffff');mile('collide')}
 const BG=new Float32Array(256),BX=new Float32Array(256),BY=new Float32Array(256),BZ=new Float32Array(256),BP=new Float32Array(256),BC=new Float32Array(256),BD=new Float32Array(256),BL=new Float32Array(256),BM=new Uint8Array(256);const BR=[];
@@ -256,11 +322,11 @@ function bodyStep(b,dt){b.t+=dt;const idle=T-b.lastAcc;
 function directBH(b){const m=b.mass,nm=name(b);flash(b,'#ffffff',50,2,3);if(b.inB)shock(b,28,50,2);if(b.planets.length)log('Its '+b.planets.length+' planet'+(b.planets.length>1?'s were':' was')+' swallowed.','#ff9a5a');b.planets=[];b.kind='bh';b.ph='';b.mass=m*.9;log(nm+' grew past 150 M☉ by feeding on gas. Too heavy to hold itself up, it collapsed straight into a black hole.','#ff8a30');mile('bh')}
 function civ(p){log('A civilisation on planet '+p.n+' built particle accelerators and made elements nature never could, from americium to oganesson.','#ff60d0');for(let i=0;i<NE;i++)if(EL[i].cat==='s')discover(i);mile('civ')}
 let galT=0;
-function step(dt){T+=dt;
+function step(dt){T+=dt;fieldsStep(dt);
  for(const b of bodies)if(!b.dead)bodyStep(b,dt);bodies=bodies.filter(b=>!b.dead);
  const O=bub?bub.O:[0,0,0];
  for(const b of bodies){const inB=!!bub&&Math.hypot(b.x-O[0],b.z-O[2])<BRAD+25;if(inB&&!b.wasIn)b.lastAcc=T;b.inB=b.wasIn=inB}
- for(const b of bodies)if(!b.inB&&(b.kind==='star'&&b.ph!=='disk'&&b.ph!=='wind'||b.kind==='proto'||b.kind==='cloud'||b.kind==='bh'||b.kind==='wd'||b.kind==='ns')){const dm=4e-4*Math.max(.2,gm(b.mass+b.boost))*dens(b.x*SL,b.z*SL)*dt;b.mass+=dm;b.comp[0]=(b.comp[0]||0)+dm/PM*.92;b.comp[1]=(b.comp[1]||0)+dm/PM*.08;b.lastAcc=T}
+ for(const b of bodies)if(!b.inB&&(b.kind==='star'&&b.ph!=='disk'&&b.ph!=='wind'||b.kind==='proto'||b.kind==='cloud'||b.kind==='bh'||b.kind==='wd'||b.kind==='ns')){const f=lfAt(b.x*SL,b.z*SL),dm=4e-4*Math.max(.2,gm(b.mass+b.boost))*dens(b.x*SL,b.z*SL)*dt;if(f)f.eat(b.x*SL,b.z*SL,dm*LFK);b.mass+=dm;b.comp[0]=(b.comp[0]||0)+dm/PM*.92;b.comp[1]=(b.comp[1]||0)+dm/PM*.08;b.lastAcc=T}
  galT+=dt;if(galT>3){galT=0;findGalaxies()}
  if(bub){lgrid+=dt;if(lgrid>.2){lgrid=0;LG.build(px,pz,alive,N)}
   lcol+=dt;if(lcol>1.5){lcol=0;const d=LG.densest();if(d&&d.c>=55&&bodies.filter(b=>b.inB&&(b.kind==='cloud'||b.kind==='proto')).length<10&&!bodies.some(b=>Math.hypot(b.x-O[0]-d.x,b.z-O[2]-d.z)<12)){const c=mk({kind:'cloud',x:O[0]+d.x,y:0,z:O[2]+d.z,boost:.25,dens:1+Math.random()});log('Gas pulled itself into a dense knot: cloud #'+c.id+' is collapsing on its own.','#8fa8ff')}}}
@@ -268,7 +334,7 @@ function step(dt){T+=dt;
   const ca=a.kind==='cloud'?visR(a)*.6:visR(a),cb=b.kind==='cloud'?visR(b)*.6:visR(b);if(r<(ca+cb)*.85){collide(a,b);continue}
   const f=60/(r2+16)/r,ma=gm(a.mass),mb=gm(b.mass);a.vx+=dx*f*mb*dt;a.vy+=dy*f*mb*dt;a.vz+=dz*f*mb*dt;b.vx-=dx*f*ma*dt;b.vy-=dy*f*ma*dt;b.vz-=dz*f*ma*dt}}
  bodies=bodies.filter(b=>!b.dead);let nb=0;
- for(const b of bodies){const d=Math.exp(-.04*dt);if(bub&&b.inB){const k=LG.idx(b.x-O[0],b.z-O[2]);if(k>=0){b.vx+=LG.fx[k]*dt*.5;b.vz+=LG.fz[k]*dt*.5}}b.vx*=d;b.vy*=d;b.vz*=d;b.vy-=b.y*.02*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;
+ for(const b of bodies){const d=Math.exp(-.04*dt);if(bub&&b.inB){const k=LG.idx(b.x-O[0],b.z-O[2]);if(k>=0){b.vx+=LG.fx[k]*dt*.5;b.vz+=LG.fz[k]*dt*.5}}else{const f=lfAt(b.x*SL,b.z*SL);if(f){const g=f.pull(b.x*SL,b.z*SL);b.vx+=g[0]/SL*dt;b.vz+=g[1]/SL*dt}}b.vx*=d;b.vy*=d;b.vz*=d;b.vy-=b.y*.02*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;
   if(bub&&b.inB&&nb<256){const j=nb++;BR[j]=b;BX[j]=b.x-O[0];BY[j]=b.y-O[1];BZ[j]=b.z-O[2];BP[j]=GL*gm(b.pull);BG[j]=(30+14*Math.cbrt(b.pull))**2;BC[j]=b.cap*b.cap;BD[j]=(b.dr||0)**2;BL[j]=b.lum;BM[j]=b.mode}}
  if(bub){const damp=Math.exp(-.6*dt),jt=.25*dt;
   for(let i=0;i<N;i++){if(!alive[i])continue;let x=px[i],y=py[i],z=pz[i],ax=0,ay=-y*.15,az=0,h=0,gone=0;const k=LG.idx(x,z);if(k>=0){ax+=LG.fx[k];az+=LG.fz[k]}
@@ -284,7 +350,7 @@ function step(dt){T+=dt;
   for(const s of shocks){const r0=s.r;s.r+=s.v*dt;const vmin=s.v*.55,sx=s.x-O[0],sy=s.y-O[1],sz=s.z-O[2];for(let i=0;i<N;i++){if(!alive[i])continue;const dx=px[i]-sx,dy=py[i]-sy,dz=pz[i]-sz,d=Math.hypot(dx,dy,dz);if(d<r0-1||d>s.r+1||d<.5)continue;const vr=(vx[i]*dx+vy[i]*dy+vz[i]*dz)/d;if(vr<vmin){const a=(vmin-vr)/d*s.str;vx[i]+=dx*a;vy[i]+=dy*a*.4;vz[i]+=dz*a}const sc=Math.floor((Math.atan2(dz,dx)+Math.PI)/6.2832*8)%8;s.sec[sc*3]++;s.sec[sc*3+1]+=dx/d;s.sec[sc*3+2]+=dz/d}
    if(s.r>s.max){s.done=1;let made=0;for(let q=0;q<8&&made<2;q++){if(s.sec[q*3]<26)continue;const l=Math.hypot(s.sec[q*3+1],s.sec[q*3+2])||1,x=s.x+s.sec[q*3+1]/l*s.max*.8,z=s.z+s.sec[q*3+2]/l*s.max*.8;if(Math.hypot(x-O[0],z-O[2])<BRAD-10&&!bodies.some(b=>Math.hypot(b.x-x,b.z-z)<10)){const c=mk({kind:'cloud',x,y:s.y,z,boost:.35,dens:1.3});made++;log('The shockwave from '+s.src+' squeezed nearby gas: cloud #'+c.id+' is collapsing into a new star.','#a0b8ff');mile('trigger')}}}}
   shocks=shocks.filter(s=>!s.done);
-  inflow+=dt;if(inflow>.5){inflow=0;for(let n=0;n<5;n++){const i=freeSlot();if(i<0)break;const a=Math.random()*6.283,r=BRAD-8+Math.random()*8;spawn(i,Math.cos(a)*r,(Math.random()-.5)*2,Math.sin(a)*r,0,0,0,Math.random()<.08?1:0)}}}
+  inflow+=dt;if(inflow>.5){inflow=0;const lf=lfAt(O[0]*SL,O[2]*SL),fr=lf?Math.min(6,Math.max(.3,lf.ratio(O[0]*SL+BRAD*SL,O[2]*SL)*.5+lf.ratio(O[0]*SL-BRAD*SL,O[2]*SL)*.5)):1;for(let n=0;n<Math.round(5*fr);n++){const i=freeSlot();if(i<0)break;const a=Math.random()*6.283,r=BRAD-8+Math.random()*8;spawn(i,Math.cos(a)*r,(Math.random()-.5)*2,Math.sin(a)*r,0,0,0,Math.random()<.08?1:0)}}}
  for(const f of fx)f.t+=dt;fx=fx.filter(f=>f.t<f.d)}
 // ================= rendering =================
 const VS=`#version 300 es
@@ -348,16 +414,17 @@ function render(){camera();gl.viewport(0,0,W,H);gl.clearColor(.02,.016,.045,1);g
  const F=cam.F,cp=[F[0]+eye[0],F[1]+eye[1],F[2]+eye[2]],fw=basis.f,d=UB.data,cap=UB.n-2,H0=ECOL[0],H1=ECOL[1];let n=0;
  const w=(D,i,x,y,z,r,g,b,a,s,k)=>{const o=i*9;D[o]=x;D[o+1]=y;D[o+2]=z;D[o+3]=r;D[o+4]=g;D[o+5]=b;D[o+6]=a;D[o+7]=s;D[o+8]=k};
  // gas lattice: finer near the camera, coarser with distance, out to the edge of the universe
- const holes=[];if(bub)holes.push([bub.O[0]*SL,bub.O[2]*SL]);for(const s of snaps.values())holes.push([s.O[0]*SL,s.O[2]*SL]);const hr2=(BRAD*SL)**2;
+ const NF=[...lfs.values()].filter(f=>Math.hypot(f.cx-F[0],f.cz-F[2])<cam.dist*4+2*LFE);const holes=[];if(bub)holes.push([bub.O[0]*SL,bub.O[2]*SL]);for(const s of snaps.values())holes.push([s.O[0]*SL,s.O[2]*SL]);const hr2=(BRAD*SL)**2;
  const lb=Math.max(0,Math.floor(Math.log2(Math.max(1,cam.dist*.003/S0))));let pm=null;
  for(let l=lb;l<=24&&n<cap;l++){const s=S0*2**l;const ci=Math.round(F[0]/(2*s))*2,cj=Math.round(F[2]/(2*s))*2,big=l>=lb+2;
   for(let i=ci-HS;i<ci+HS&&n<cap;i++)for(let j=cj-HS;j<cj+HS&&n<cap;j++){const p=latticePt(i,j,l);
    if(pm&&p[0]>pm[0]&&p[0]<pm[1]&&p[2]>pm[2]&&p[2]<pm[3])continue;if(Math.abs(p[0])>UEXT||Math.abs(p[2])>UEXT)continue;
-   const rx=p[0]-cp[0],ry=p[1]-cp[1],rz=p[2]-cp[2];if(rx*fw[0]+ry*fw[1]+rz*fw[2]<0)continue;
+   let X=p[0],Z=p[2],mr=1,rr=1;if(s<240)for(const f of NF)if(f.inside(X,Z)){const q=f.move(X,Z);X=q[0];Z=q[1];mr=q[2];rr=Math.max(.02,f.ratio(X,Z));break}
+   const rx=X-cp[0],ry=p[1]-cp[1],rz=Z-cp[2];if(rx*fw[0]+ry*fw[1]+rz*fw[2]<0)continue;
    if(s<60){let hit=false;for(const h of holes){const a=p[0]-h[0],b=p[2]-h[1];if(a*a+b*b<hr2){hit=true;break}}if(hit)continue}
-   const dd=dens(p[0],p[2]);if(hh(i,j,l,3)>dd)continue;const c=hh(i,j,l,4)<.08?H1:H0,br=.2*Math.min(dd,3);
-   w(d,n++,p[0]-F[0],p[1]-F[1],p[2]-F[2],c[0]*br,c[1]*br,c[2]*br,1,s*.27,4);
-   if(big&&hh(i,j,l,6)<.2&&n<cap)w(d,n++,p[0]-F[0],p[1]-F[1],p[2]-F[2],.2,.27,.6,.05*Math.min(dd,4),s*3,2)}
+   if(hh(i,j,l,3)>densG(p[0],p[2])*mr)continue;const dd=densG(X,Z)*rr,c=dview?dcol(dd):hh(i,j,l,4)<.08?H1:H0,br=dview?.35:.2*Math.min(dd,3);
+   w(d,n++,X-F[0],p[1]-F[1],Z-F[2],c[0]*br,c[1]*br,c[2]*br,1,s*.27,4);
+   if(big&&hh(i,j,l,6)<.2&&n<cap){const hc=dview?dcol(dd):[.2,.27,.6];w(d,n++,X-F[0],p[1]-F[1],Z-F[2],hc[0],hc[1],hc[2],.05*Math.min(dd,4),s*3,2)}}
   const ext=HS*s;pm=[ci*s-ext,ci*s+ext,cj*s-ext,cj*s+ext];if(ext>UEXT*1.5)break}
  // frozen snapshots of gas you left behind
  if(cam.dist<4000)for(const sn of snaps.values()){const ox=sn.O[0]*SL-F[0],oz=sn.O[2]*SL-F[2];if(Math.hypot(ox,oz)>6000)continue;const A=sn.a,al=sn.alive,P=sn.pe;
@@ -365,7 +432,7 @@ function render(){camera();gl.viewport(0,0,W,H);gl.clearColor(.02,.016,.045,1);g
  gl.bindVertexArray(UB.vao);gl.bindBuffer(gl.ARRAY_BUFFER,UB.buf);gl.bufferSubData(gl.ARRAY_BUFFER,0,d,0,n*9);gl.drawArrays(gl.POINTS,0,n);
  // the live, simulated bubble of gas around the camera
  if(bub){const D=DB.data,ox=bub.O[0]*SL-F[0],oy=bub.O[1]*SL-F[1],oz=bub.O[2]*SL-F[2];let m=0;
-  for(let i=0;i<N;i++){if(!alive[i])continue;const e=pe[i],c=ECOL[e],hv=e>1,b=(hv?.5:.2)+heat[i]*(hv?.7:.9);w(D,m++,ox+px[i]*SL,oy+py[i]*SL,oz+pz[i]*SL,c[0]*b,c[1]*b,c[2]*b,1,(hv?1:.6)*SL,4)}
+  for(let i=0;i<N;i++){if(!alive[i])continue;const e=pe[i],hv=e>1;let c=ECOL[e],b=(hv?.5:.2)+heat[i]*(hv?.7:.9);if(dview){const k=LG.idx(px[i],pz[i]);c=dcol(k>=0?LG.cnt[k]/5.6:1);b=.35+heat[i]*.5}w(D,m++,ox+px[i]*SL,oy+py[i]*SL,oz+pz[i]*SL,c[0]*b,c[1]*b,c[2]*b,1,(hv?1:.6)*SL,4)}
   gl.bindVertexArray(DB.vao);gl.bindBuffer(gl.ARRAY_BUFFER,DB.buf);gl.bufferSubData(gl.ARRAY_BUFFER,0,D,0,m*9);gl.drawArrays(gl.POINTS,0,m)}
  const S=[],put=(p,c,s,k)=>S.push([p[0]*SL-F[0],p[1]*SL-F[1],p[2]*SL-F[2],c,s,k]);
  for(const b of bodies){const c=bodyCol(b),r=visR(b)*SL,p=[b.x,b.y,b.z];
@@ -392,7 +459,7 @@ function updateCam(rdt){let p=goalPos(cam.goal);if(!p){cam.goal={t:'pt',p:[...ca
  cam.dist=Math.max(minDist(cam.goal),Math.min(MAXD,cam.dist));
  if(cam.dist<300){const ci=Math.round(cam.F[0]/SL/CELL),cj=Math.round(cam.F[2]/SL/CELL);if(!bub)enterBub(ci,cj);else if((ci!==bub.ci||cj!==bub.cj)&&Math.hypot(cam.F[0]-bub.O[0]*SL,cam.F[2]-bub.O[2]*SL)>CELL*SL*.62)enterBub(ci,cj)}
  else if(cam.dist>420&&bub)leaveBub();
- if(cam.goal.t==='p'&&cam.dist<cam.goal.o.R*SL*10)mile('surface');if(webA()>.5&&cam.dist>1e5)mile('web')}
+ if(cam.goal.t==='p'&&cam.dist<cam.goal.o.R*SL*10)mile('surface');if(GF.peak>3&&cam.dist>1e5)mile('web')}
 // ================= UI =================
 function pos(z){if(z===1)return[1,1];if(z===2)return[1,18];const rows=[[3,10,2],[11,18,3],[19,36,4],[37,54,5],[55,86,6],[87,118,7]];
  for(const[a,b,r]of rows){if(z<a||z>b)continue;const o=z-a;if(r<=3)return o<2?[r,o+1]:[r,o+11];if(r<=5)return[r,o+1];if(o<2)return[r,o+1];if(o<17)return[r+3,o+1];return[r,o-13]}}
@@ -419,7 +486,9 @@ const fmtLy=l=>l>=1e9?(l/1e9).toFixed(1)+' billion ly':l>=1e6?(l/1e6).toFixed(1)
 const fmtY=y=>y>=1e9?(y/1e9).toFixed(1)+' billion years':(y/1e6).toFixed(0)+' million years';
 const SURF=['Barren rock and craters','Oceans, continents, ice caps and clouds','Banded hydrogen and helium storms','Icy haze over a deep water and methane mantle','Graphite plains and tar','Frozen ice crust','Molten lava seas','Frozen rock and ice','Oceans and green continents: life has appeared','A living world with city lights on its night side'];
 function renderInfo(){const I=$('info');if(!sel){I.hidden=true;return}let h='';
- if(sel.t==='g'){const g=galaxies.find(x=>x.id===sel.o.id);if(!g){sel=null;I.hidden=true;return}h=`<h3>Galaxy #${g.id}</h3><div class="k">It built itself from stars you and gravity made.</div><div><span class="k">Stars and remnants</span> ${g.n}</div><div><span class="k">Planets</span> ${g.pl}</div><div><span class="k">Width</span> ${fmtLy(g.r*2*SL*LYU)}</div><div><span class="k">Formed</span> ${fmtY((T-g.born)*2.8e6)} ago</div><button class="go" data-fly>Fly in</button>`}
+ if(sel.t==='gas'){const x=sel.x,z=sel.z,f=lfAt(x,z),d=dens(x,z),g=f?f.pull(x,z):[0,0],gs=Math.hypot(g[0],g[1]);let dir='';if(gs>1e-4){const a=Math.atan2(g[1],g[0]);let best=null,bd=1e9;for(const b of bodies){if(b.kind==='cloud')continue;const r=Math.hypot(b.x*SL-x,b.z*SL-z);if(r<bd&&r<LFE*.6){const ab=Math.atan2(b.z*SL-z,b.x*SL-x);if(Math.cos(ab-a)>.8){bd=r;best=b}}}dir=best?'toward '+name(best):'toward denser gas'}
+  const mv=f?f.move(x,z):null;h=`<h3>Gas</h3><div><span class="k">Density</span> ${d<.1?d.toFixed(2):d.toFixed(1)}× the universe's average</div><div><span class="k">Large-scale gas here</span> ${GF.at(x,z).toFixed(2)}×</div>${mv&&mv[2]<.97?`<div><span class="k">Eaten by stars</span> ${Math.round((1-mv[2])*100)}%</div>`:''}<div><span class="k">Gravity</span> ${gs>1e-4?(gs>.05?'strong':gs>.01?'moderate':'weak')+' pull '+dir:f?'balanced':'only the slow pull of the cosmic web'}</div><div class="k">Press V to colour all gas by density.</div>`}
+ else if(sel.t==='g'){const g=galaxies.find(x=>x.id===sel.o.id);if(!g){sel=null;I.hidden=true;return}h=`<h3>Galaxy #${g.id}</h3><div class="k">It built itself from stars you and gravity made.</div><div><span class="k">Stars and remnants</span> ${g.n}</div><div><span class="k">Planets</span> ${g.pl}</div><div><span class="k">Width</span> ${fmtLy(g.r*2*SL*LYU)}</div><div><span class="k">Formed</span> ${fmtY((T-g.born)*2.8e6)} ago</div><button class="go" data-fly>Fly in</button>`}
  else if(sel.t==='b'){const b=sel.o;if(!bodies.includes(b)){sel=null;I.hidden=true;return}h=`<h3>${name(b)}</h3><div><span class="k">Mass</span> ${b.mass<.1?b.mass.toFixed(3):b.mass.toFixed(2)} M☉</div>`;
   if(b.kind==='cloud')h+=`<div class="k">Cold, dark gas. Collapses at 0.06 M☉.</div><div class="bar"><span style="width:${Math.min(100,b.mass/.06*100)}%"></span></div>`;
   if(b.kind==='proto')h+=`<div><span class="k">Core</span> ${b.tc.toFixed(1)} / 10 million K</div><div class="bar"><span style="width:${Math.min(100,b.tc*10)}%;background:#ff7a40"></span></div>${b.mass<.08?'<div class="k">Below 0.08 M☉ it can never fuse hydrogen.</div>':''}`;
@@ -463,7 +532,7 @@ cv.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;ring.
  if(clickT){clearTimeout(clickT);clickT=null;const p=pickAt(cx,cy);if(p){sel=p;flyTo(p)}return}
  clickT=setTimeout(()=>{clickT=null;click(cx,cy,hold)},240)});
 function click(cx,cy,hold){const hit=pickAt(cx,cy);
- if(tool==='inspect'||(hit&&hit.t!=='h'&&!(hit.t==='b'&&hit.o.kind==='cloud'))||(tool==='fling'&&hit)){if(hit)sel=hit;renderInfo();return}
+ if(tool==='inspect'||(hit&&hit.t!=='h'&&!(hit.t==='b'&&hit.o.kind==='cloud'))||(tool==='fling'&&hit)){if(hit)sel=hit;else if(tool==='inspect'){const g=groundAt(cx,cy,0);sel={t:'gas',x:g[0]*SL,z:g[2]*SL}}renderInfo();return}
  if(tool!=='compress')return;const dens=1+Math.min(2,hold*1.2);if(!awake){awake=true;log('Time begins. Gravity starts pulling the gas together.','#cfd4ff');hint()}
  const p=groundAt(cx,cy,0);
  if(bub&&cam.dist<300&&Math.hypot(p[0]-bub.O[0],p[2]-bub.O[2])<BRAD-4){
@@ -472,7 +541,7 @@ function click(cx,cy,hold){const hit=pickAt(cx,cy);
   const ox=c.x-bub.O[0],oz=c.z-bub.O[2];for(let i=0;i<N;i++){if(!alive[i])continue;const dx=ox-px[i],dy=c.y-py[i],dz=oz-pz[i],r=Math.hypot(dx,dy,dz);if(r<14&&r>.1){const k=2.5*dens*(1-r/14)/r;vx[i]+=dx*k;vy[i]+=dy*k;vz[i]+=dz*k}}
   flash(c,'#9fb3ff',10+dens*4,.8,3);sel={t:'b',o:c};return}
  if(Math.abs(p[0]*SL)>UEXT||Math.abs(p[2]*SL)>UEXT)return;
- const r=Math.max(20,cam.dist*.03);edits.push({x:p[0]*SL,z:p[2]*SL,r,a:.8*dens});if(edits.length>60)edits.shift();
+ const r=Math.max(20,cam.dist*.03);edits.push({x:p[0]*SL,z:p[2]*SL,r,a:.8*dens});if(edits.length>60)edits.shift();{const f=lfEnsure(p[0]*SL,p[2]*SL);if(f)f.kick(p[0]*SL,p[2]*SL,Math.min(r,200),3*dens)}
  const c=mk({kind:'cloud',x:p[0],y:0,z:p[2],boost:.35*dens,dens});flash(c,'#9fb3ff',r*2/SL,1.2,3);sel={t:'b',o:c};
  log('You compressed a patch of gas '+fmtLy(Math.hypot(p[0]*SL-cam.F[0],p[2]*SL-cam.F[2])*LYU)+' from here. Double-click it to fly there and watch it collapse.','#6f8fff');if(cam.dist>300)mile('far')}
 cv.addEventListener('pointercancel',()=>{drag=null;ring.style.display='none'});
@@ -482,11 +551,12 @@ function setTool(t){tool=t;document.querySelectorAll('[data-tool]').forEach(b=>b
 function setSpeed(s){speed=s;document.querySelectorAll('[data-sp]').forEach(b=>b.classList.toggle('on',+b.dataset.sp===s))}
 document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
 document.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>setSpeed(+b.dataset.sp));
+const setView=v=>{dview=!!v;document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',+b.dataset.view===v))};document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(+b.dataset.view));
 document.querySelectorAll('[data-px]').forEach(b=>b.onclick=()=>{PX=+b.dataset.px;document.querySelectorAll('[data-px]').forEach(x=>x.classList.toggle('on',x===b));resize()});
 const zuni=()=>{cam.goal={t:'pt',p:[...cam.F]};cam.gd=MAXD};
 $('zin').onclick=()=>{cam.gd=cam.dist/4};$('zout').onclick=()=>{cam.gd=cam.dist*4};$('zuni').onclick=zuni;
 const keys={};let lastSp=1;
-addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=1;if(k==='1')setTool('compress');if(k==='2')setTool('fling');if(k==='3')setTool('inspect');if(k==='+'||k==='=')cam.gd=cam.dist/2.5;if(k==='-')cam.gd=cam.dist*2.5;if(k==='u')zuni();
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=1;if(k==='1')setTool('compress');if(k==='2')setTool('fling');if(k==='3')setTool('inspect');if(k==='+'||k==='=')cam.gd=cam.dist/2.5;if(k==='-')cam.gd=cam.dist*2.5;if(k==='u')zuni();if(k==='v')setView(dview?0:1);
  if(k===' '){e.preventDefault();if(speed){lastSp=speed;setSpeed(0)}else setSpeed(lastSp)}});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=0});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
