@@ -186,20 +186,20 @@ const GF=(()=>{const n=128,cell=2*UEXT/n,nn=n*n,rho=new Float32Array(nn).fill(1)
 // finer gas patches: Lagrangian tracers that fall toward dense gas and stars. Each patch is 960 U (1.4 million ly) wide.
 const LFE=480,LFN=96,LFC=2*LFE/LFN,LFK=.6;// LFK: tracer mass eaten per solar mass a star accretes
 function LField(ci,cj){const n=LFN,nn=n*n,cx=ci*2*LFE,cz=cj*2*LFE,x0=cx-LFE,z0=cz-LFE,dx=new Float32Array(nn),dz=new Float32Array(nn),vx=new Float32Array(nn),vz=new Float32Array(nn),m=new Float32Array(nn),m0=new Float32Array(nn),
-  rho=new Float32Array(nn),gx=new Float32Array(nn),gz=new Float32Array(nn),tmp=new Float32Array(nn),bl=new Float32Array(nn),sm=new Float32Array(nn),head=new Int32Array(nn),next=new Int32Array(nn);
+  rho=new Float32Array(nn),gx=new Float32Array(nn),ggx=new Float32Array(nn),ggz=new Float32Array(nn),gz=new Float32Array(nn),tmp=new Float32Array(nn),bl=new Float32Array(nn),sm=new Float32Array(nn),head=new Int32Array(nn),next=new Int32Array(nn);
  const W=i=>(i%n+n)%n;let mu=0;for(let i=0;i<n;i++)for(let j=0;j<n;j++){const k=i*n+j;m0[k]=m[k]=GF.at(x0+(i+.5)*LFC,z0+(j+.5)*LFC);mu+=m[k]}mu/=nn;
  const F={ver:0,ci,cj,key:ci+','+cj,cx,cz,x0,z0,mu,rho:sm,dx,dz,m,m0,gx,gz,used:T,acc:0,
   deposit(){rho.fill(0);head.fill(-1);for(let k=0;k<nn;k++){const ex=((k/n|0)+.5)*LFC+dx[k],ez=(k%n+.5)*LFC+dz[k],fi=ex/LFC-.5,fj=ez/LFC-.5,i0=Math.floor(fi),j0=Math.floor(fj),a=fi-i0,b=fj-j0;
-    for(const[ii,jj,wt]of[[i0,j0,(1-a)*(1-b)],[i0+1,j0,a*(1-b)],[i0,j0+1,(1-a)*b],[i0+1,j0+1,a*b]])rho[W(ii)*n+W(jj)]+=m[k]*wt;
+    const I0=W(i0)*n,I1=W(i0+1)*n,J0=W(j0),J1=W(j0+1),mk=m[k];rho[I0+J0]+=mk*(1-a)*(1-b);rho[I1+J0]+=mk*a*(1-b);rho[I0+J1]+=mk*(1-a)*b;rho[I1+J1]+=mk*a*b;
     const c=W(Math.round(fi))*n+W(Math.round(fj));next[k]=head[c];head[c]=k}},
-  tick(dt){this.ver++;this.deposit();const gas=sm;boxBlur(rho,gas,tmp,n,1,1);
+  tick(dt){this.ver++;this.deposit();const gas=sm;boxBlur(rho,gas,tmp,n,1,1);gravField(rho,ggx,ggz,n,1,[8,16],tmp,bl);// smooth large-scale pull of the gas alone, felt by stars
    for(const b of bodies){if(b.kind==='cloud')continue;const i=Math.floor((b.x*SL-x0)/LFC),j=Math.floor((b.z*SL-z0)/LFC);if(i>=0&&j>=0&&i<n&&j<n)rho[i*n+j]+=gm(b.mass)*1.5*mu}
    gravField(rho,gx,gz,n,1,[1,2,4,8,16],tmp,bl);const G=LFP.G*LFC/mu,P=LFP.P*LFC,d=Math.exp(-.08*dt);
    for(let k=0;k<nn;k++){const ex=((k/n|0)+.5)*LFC+dx[k],ez=(k%n+.5)*LFC+dz[k],i=W(Math.round(ex/LFC-.5)),j=W(Math.round(ez/LFC-.5)),c=i*n+j,r=Math.max(.05*mu,gas[c]),pk=P*(1/r+1/mu);
     let ax=G*gx[c]-pk*(gas[W(i+1)*n+j]-gas[W(i-1)*n+j])*.5,az=G*gz[c]-pk*(gas[i*n+W(j+1)]-gas[i*n+W(j-1)])*.5;
     vx[k]=(vx[k]+ax*dt)*d;vz[k]=(vz[k]+az*dt)*d;const s=Math.hypot(vx[k],vz[k]),vm=LFC*.5;if(s>vm){vx[k]*=vm/s;vz[k]*=vm/s}
     dx[k]+=vx[k]*dt;dz[k]+=vz[k]*dt}},
-  step(dt){this.acc+=dt;while(this.acc>=.25){this.acc-=.25;this.tick(.25)}},
+  step(dt){const iv=Math.hypot(cx-cam.F[0],cz-cam.F[2])<cam.dist*3+2*LFE?.5:2;this.acc+=dt;if(this.acc>=iv){const t=this.acc;this.acc=0;this.tick(Math.min(t,2))}},
   inside(x,z){return x>=x0&&z>=z0&&x<x0+2*LFE&&z<z0+2*LFE},
   taper(qx,qz){const e=Math.min(qx-x0,x0+2*LFE-qx,qz-z0,z0+2*LFE-qz)/(LFE*.25);return e>=1?1:e<=0?0:e*e*(3-2*e)},
   // where gas that started at (qx,qz) is now, and how much of it is left after stars fed on it
@@ -207,7 +207,7 @@ function LField(ci,cj){const n=LFN,nn=n*n,cx=ci*2*LFE,cz=cj*2*LFE,x0=cx-LFE,z0=c
    const L=(A)=>(A[k]*(1-a)+A[k+n]*a)*(1-b)+(A[k+1]*(1-a)+A[k+n+1]*a)*b;return[qx+L(dx)*t,qz+L(dz)*t,L(m)/Math.max(1e-6,L(m0))]},
   // gas density here compared with the patch's starting average
   ratio(x,z){const i=Math.floor((x-x0)/LFC),j=Math.floor((z-z0)/LFC);if(i<0||j<0||i>=n||j>=n)return 1;const t=this.taper(x,z);return 1+(sm[i*n+j]/mu-1)*t},
-  pull(x,z){const i=Math.floor((x-x0)/LFC),j=Math.floor((z-z0)/LFC);if(i<0||j<0||i>=n||j>=n)return[0,0];const t=this.taper(x,z),G=LFP.G*LFC/mu;return[gx[i*n+j]*G*t,gz[i*n+j]*G*t]},
+  pull(x,z){const i=Math.floor((x-x0)/LFC),j=Math.floor((z-z0)/LFC);if(i<0||j<0||i>=n||j>=n)return[0,0];const t=this.taper(x,z),G=LFP.G*LFC/mu;return[ggx[i*n+j]*G*t,ggz[i*n+j]*G*t]},
   kick(x,z,r,str){for(let k=0;k<nn;k++){const ex=x0+((k/n|0)+.5)*LFC+dx[k]-x,ez=z0+(k%n+.5)*LFC+dz[k]-z,d=Math.hypot(ex,ez);if(d<r*2&&d>.01){const a=str*(1-d/(r*2))/d;vx[k]-=ex*a;vz[k]-=ez*a}}},
   eat(x,z,amt){const ci=Math.round((x-x0)/LFC-.5),cj=Math.round((z-z0)/LFC-.5);let tot=0;const L=[];
    for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const i=W(ci+a),j=W(cj+b);for(let k=head[i*n+j];k>=0;k=next[k]){L.push(k);tot+=m[k]}}
@@ -215,10 +215,10 @@ function LField(ci,cj){const n=LFN,nn=n*n,cx=ci*2*LFE,cz=cj*2*LFE,x0=cx-LFE,z0=c
  F.deposit();boxBlur(rho,sm,tmp,n,1,0);return F}
 const lfs=new Map();
 function lfAt(x,z){const ci=Math.round(x/(2*LFE)),cj=Math.round(z/(2*LFE));return lfs.get(ci+','+cj)}
-function lfEnsure(x,z){const ci=Math.round(x/(2*LFE)),cj=Math.round(z/(2*LFE)),k=ci+','+cj;let f=lfs.get(k);if(!f){if(Math.abs(ci*2*LFE)>UEXT||Math.abs(cj*2*LFE)>UEXT)return null;f=LField(ci,cj);lfs.set(k,f);
+function lfEnsure(x,z,soft){const ci=Math.round(x/(2*LFE)),cj=Math.round(z/(2*LFE)),k=ci+','+cj;let f=lfs.get(k);if(!f){if(soft&&lfs.size>=6)return null;if(Math.abs(ci*2*LFE)>UEXT||Math.abs(cj*2*LFE)>UEXT)return null;f=LField(ci,cj);lfs.set(k,f);
   if(lfs.size>6){let o=null;for(const g of lfs.values())if(g!==f&&(!o||g.used<o.used))o=g;lfs.delete(o.key)}
   const used=new Set([...lfs.values()].map(g=>g.slot));for(let s=0;s<6;s++)if(!used.has(s)){f.slot=s;break}}f.used=T;return f}
-let lfT=1;function fieldsStep(dt){GF.step(dt);lfT+=dt;if(lfT>1){lfT=0;for(const b of bodies)lfEnsure(b.x*SL,b.z*SL);if(cam.dist<3000)lfEnsure(cam.F[0],cam.F[2])}for(const f of lfs.values())f.step(dt)}
+let lfT=1;function fieldsStep(dt){GF.step(dt);lfT+=dt;if(lfT>1){lfT=0;for(const b of bodies)lfEnsure(b.x*SL,b.z*SL,1);if(cam.dist<3000)lfEnsure(cam.F[0],cam.F[2])}for(const f of lfs.values())f.step(dt)}
 // gas density at a point, in multiples of the universe's average
 function densG(x,z){let d=GF.at(x,z);for(const q of edits){const dx=x-q.x,dz=z-q.z,r2=dx*dx+dz*dz;if(r2<q.r*q.r*9)d+=q.a*Math.exp(-r2/(q.r*q.r))}return Math.max(.02,d)}
 function dens(x,z){const f=lfAt(x,z);return densG(x,z)*(f?Math.max(.02,f.ratio(x,z)):1)}
@@ -232,7 +232,7 @@ function freeSlot(){for(let n=0;n<N;n++){free=(free+1)%N;if(!alive[free])return 
 function mk(o){const b=Object.assign({id:nid++,vx:0,vy:0,vz:0,mass:0,boost:0,comp:{},age:0,planets:[],lastAcc:T,ph:'',tc:0,disk:{},t:0,dens:1},o);
  // new clouds inherit the swirl of the gas they form in: they start on an orbit around whatever pulls hardest, rather than dropping straight in
  if(b.kind==='cloud'&&o.vx===undefined){let best=null,bf=0;for(const q of bodies){if(q.kind==='cloud')continue;const r2=(q.x-b.x)**2+(q.z-b.z)**2,f=gm(q.mass)/(r2+16);if(f>bf){bf=f;best=q}}
-  if(best){const dx=b.x-best.x,dz=b.z-best.z,r=Math.hypot(dx,dz)||1,v=Math.sqrt(60*gm(best.mass)/(r*r+16)*r)*(.85+Math.random()*.2);b.vx=best.vx-dz/r*v;b.vz=best.vz+dx/r*v}}
+  if(best){const dx=b.x-best.x,dz=b.z-best.z,r=Math.hypot(dx,dz)||1,v=vcirc(best.mass,r,soft2(visR(best),2))*(.85+Math.random()*.2);b.vx=best.vx-dz/r*v;b.vz=best.vz+dx/r*v}}
  bodies.push(b);return b}
 const temp=m=>Math.round(5778*Math.pow(m,.54));
 const lum=m=>m<.43?.23*Math.pow(m,2.3):m<2?Math.pow(m,4):m<55?1.4*Math.pow(m,3.5):32000*m;
@@ -245,6 +245,8 @@ const name=b=>(b.kind==='star'?cls(b.mass)[1]+'-type star ':b.kind==='cloud'?'Cl
 const gm=m=>m<3?m:3+Math.log1p(m-3);
 // how easily a body is pushed around: 1 up to 3 M☉, then less and less as the true mass grows
 const inert=b=>b.mass<=3?1:gm(b.mass)/b.mass;
+// Real gravity between bodies: inverse-square pull from their true masses, softened only over the size of the bodies themselves (Plummer softening).
+const GG=52,soft2=(ra,rb)=>.25*(ra+rb)*(ra+rb)+.25,accP=(M,r2,e2)=>GG*M/((r2+e2)*Math.sqrt(r2+e2)),vcirc=(M,r,e2)=>Math.sqrt(accP(M,r*r,e2)*r*r);
 let bub=null,dview=false;const snaps=new Map();
 // density view colours: thin gas dark blue, average violet, dense gas orange to white
 const dcol=d=>{const t=Math.max(0,Math.min(1,(Math.log2(Math.max(d,.01))+3)/6)),S=[[.05,.1,.45],[.35,.3,.95],[1,.55,.15],[1,1,.9]],u=t*3,k=Math.min(2,Math.floor(u)),f=u-k;return[0,1,2].map(c=>S[k][c]+(S[k+1][c]-S[k][c])*f)};
@@ -286,11 +288,11 @@ function endMS(b){const m=b.mass;
  if(m<.5){toWD(b,Math.max(.2,m*.9));log(name(b)+' quietly faded into a helium white dwarf.','#e8f4ff');return}
  b.ph='giant';b.t=0;b.gf=0;log(m<8?name(b)+' ran out of core hydrogen and swelled into a red giant, fusing helium into carbon and oxygen.':name(b)+' became a red supergiant, fusing ever heavier shells all the way to iron.','#ff7a50');mile('giant')}
 // planets follow real orbits: their host pulls them, and any star or black hole passing nearby tugs them too
-const GMh=b=>9*Math.sqrt(Math.max(.05,gm(b.mass)));
+const GMh=b=>GG*Math.max(.01,b.mass);
 function initOrbit(b,p){const v=Math.sqrt(GMh(b)/p.r);p.rx=Math.cos(p.ph)*p.r;p.rz=Math.sin(p.ph)*p.r;p.vx=-Math.sin(p.ph)*v;p.vz=Math.cos(p.ph)*v}
-const accAt=(o,x,z)=>{const dx=o.x-x,dz=o.z-z,r2=dx*dx+dz*dz,r=Math.sqrt(r2)||1,f=60/(r2+16)/r*gm(o.mass);return[dx*f,dz*f]};
+const accAt=(o,x,z)=>{const dx=o.x-x,dz=o.z-z,q=dx*dx+dz*dz+1,f=GG*o.mass/(q*Math.sqrt(q));return[dx*f,dz*f]};
 function planetsStep(dt){for(const b of bodies){if(!b.planets.length)continue;if(b.planets[0].rx===undefined)b.planets.forEach(p=>initOrbit(b,p));
-  const G=GMh(b),nb=bodies.filter(o=>o!==b&&o.kind!=='cloud'&&Math.abs(o.x-b.x)<90&&Math.abs(o.z-b.z)<90),hA=nb.map(o=>accAt(o,b.x,b.z)),n=Math.ceil(dt/.03),h=dt/n;
+  const G=GMh(b),nb=bodies.filter(o=>o!==b&&o.kind!=='cloud'&&Math.abs(o.x-b.x)<90&&Math.abs(o.z-b.z)<90),hA=nb.map(o=>accAt(o,b.x,b.z)),rin=Math.min(...b.planets.map(p=>Math.max(.5,Math.hypot(p.rx||p.r,p.rz||0)))),per=6.283*Math.sqrt(rin**3/G),n=Math.min(80,Math.ceil(dt/Math.min(.03,per/40))),h=dt/n;
   for(const p of b.planets){for(let k=0;k<n;k++){const r2=p.rx*p.rx+p.rz*p.rz+.02,r=Math.sqrt(r2);let ax=-G*p.rx/(r2*r),az=-G*p.rz/(r2*r);
     for(let j=0;j<nb.length;j++){const a=accAt(nb[j],b.x+p.rx,b.z+p.rz);ax+=a[0]-hA[j][0];az+=a[1]-hA[j][1]}
     p.vx+=ax*h;p.vz+=az*h;p.rx+=p.vx*h;p.rz+=p.vz*h}
@@ -350,14 +352,14 @@ function collapse(b){const m=b.mass,spin=Math.abs(b.L||0)/((b.nc||0)+5),pb=m<.35
  b.kind='proto';b.tc=0;b.target=sampleIMF(b.dens);if(m>2.5&&cluster(b))return;
  if(Math.random()>pb){log('Cloud #'+b.id+' collapsed into a protostar after '+fmtT(b.col)+' of infall. Its core is heating up.','#ff7a40');return}
  // the spinning cloud split in two: set the halves on a circular orbit around their shared centre of mass
- const q=.3+.7*Math.random(),m1=m/(1+q),m2=m-m1,sep=14+4*Math.cbrt(m),a=Math.random()*6.283,g1=gm(m1),g2=gm(m2),vr=Math.sqrt(60*(g1+g2)/(sep*sep+16)*sep),ux=Math.cos(a),uz=Math.sin(a),s=b.L<0?-1:1;
+ const q=.3+.7*Math.random(),m1=m/(1+q),m2=m-m1,sep=14+4*Math.cbrt(m),a=Math.random()*6.283,g1=m1,g2=m2,vr=vcirc(m1+m2,sep,soft2(.7+.5*Math.pow(m1,.4),.7+.5*Math.pow(m2,.4))),ux=Math.cos(a),uz=Math.sin(a),s=b.L<0?-1:1;
  const c=mk({kind:'proto',tc:0,mass:m2,dens:b.dens,target:sampleIMF(b.dens)*q,x:b.x+ux*sep*g1/(g1+g2),y:b.y,z:b.z+uz*sep*g1/(g1+g2),vx:b.vx-uz*vr*s*g1/(g1+g2),vy:b.vy,vz:b.vz+ux*vr*s*g1/(g1+g2),comp:Object.assign({},b.comp),pair:b.id});
  b.mass=m1;b.x-=ux*sep*g2/(g1+g2);b.z-=uz*sep*g2/(g1+g2);b.vx+=uz*vr*s*g2/(g1+g2);b.vz-=ux*vr*s*g2/(g1+g2);b.pair=c.id;
  log('Cloud #'+b.id+' was spinning so fast it split in two: protostars #'+b.id+' and #'+c.id+' now orbit each other. A binary star is forming.','#ffb070');mile('binary')}
 // a big cloud does not make one giant star: it breaks into several protostars on orbits around their shared centre
 function cluster(b){const M=b.mass,ms=[];let used=0;while(ms.length<6&&used<M*.6){const mi=Math.min(sampleIMF(b.dens),M*.6-used);if(mi<.08)break;ms.push(mi);used+=mi}
- if(ms.length<2)return false;const cx=b.x,cz=b.z,vx0=b.vx,vz0=b.vz,G=gm(used),off=Math.random()*6.283;
- ms.forEach((mi,k)=>{const a=off+k/ms.length*6.283+Math.random()*.5,r=10+8*Math.random()+3*Math.cbrt(used),v=Math.sqrt(60*G/(r*r+16)*r)*.9,x=cx+Math.cos(a)*r,z=cz+Math.sin(a)*r,vx=vx0-Math.sin(a)*v,vz=vz0+Math.cos(a)*v;
+ if(ms.length<2)return false;const cx=b.x,cz=b.z,vx0=b.vx,vz0=b.vz,G=used,off=Math.random()*6.283;
+ ms.forEach((mi,k)=>{const a=off+k/ms.length*6.283+Math.random()*.5,r=10+8*Math.random()+3*Math.cbrt(used),v=vcirc(G*.7,r,4)*.9,x=cx+Math.cos(a)*r,z=cz+Math.sin(a)*r,vx=vx0-Math.sin(a)*v,vz=vz0+Math.cos(a)*v;
   if(k===0)Object.assign(b,{mass:mi,x,z,vx,vz,target:mi*1.2});else mk({kind:'proto',tc:0,mass:mi,dens:b.dens,target:mi*1.2,x,y:b.y,z,vx,vz,comp:Object.assign({},b.comp)})});
  eject(b,M-used,REC.prim,3,0,300);log('Cloud #'+b.id+' gathered '+M.toFixed(1)+' M☉ of gas over '+fmtT(b.col)+'. As it collapsed it broke into '+ms.length+' protostars: a star cluster is being born.','#ffb070');return true}
 function directBH(b){const m=b.mass,nm=name(b);flash(b,'#ffffff',50,2,3);if(b.inB)shock(b,28,50,2);if(b.planets.length)log('Its '+b.planets.length+' planet'+(b.planets.length>1?'s were':' was')+' swallowed.','#ff9a5a');b.planets=[];b.kind='bh';b.ph='';b.mass=m*.9;log(nm+' grew past 150 M☉ by feeding on gas. Too heavy to hold itself up, it collapsed straight into a black hole.','#ff8a30');mile('bh')}
@@ -371,17 +373,23 @@ function step(dt){T+=dt;fieldsStep(dt);
  galT+=dt;if(galT>3){galT=0;findGalaxies()}
  if(bub){lgrid+=dt;if(lgrid>.2){lgrid=0;LG.build(px,pz,alive,N)}
   lcol+=dt;if(lcol>1.5){lcol=0;const d=LG.densest();if(d&&d.c>=70&&T>90&&bodies.filter(b=>b.inB&&(b.kind==='cloud'||b.kind==='proto')).length<6&&!bodies.some(b=>Math.hypot(b.x-O[0]-d.x,b.z-O[2]-d.z)<20+visR(b)*4+Math.sqrt(b.pull||0)*6)){const c=mk({kind:'cloud',x:O[0]+d.x,y:0,z:O[2]+d.z,boost:.25,dens:1+Math.random()});log('Gas pulled itself into a dense knot: cloud #'+c.id+' is collapsing on its own.','#8fa8ff')}}}
- for(let i=0;i<bodies.length;i++){const a=bodies[i];for(let j=i+1;j<bodies.length;j++){const b=bodies[j];if(a.dead||b.dead)continue;const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,r2=dx*dx+dy*dy+dz*dz;if(r2>4e6)continue;const r=Math.sqrt(r2);
-  const ca=a.kind==='cloud'?visR(a)*.6:visR(a),cb=b.kind==='cloud'?visR(b)*.6:visR(b);if(r<(ca+cb)*.6){collide(a,b);continue}
-  // equal and opposite forces: each body's own inertia (its real mass) decides how far it is moved, so a heavy star barely notices a small one
-  const f=60/(r2+16)/r,ma=gm(a.mass),mb=gm(b.mass),ka=inert(a),kb=inert(b);a.vx+=dx*f*mb*ka*dt;a.vy+=dy*f*mb*ka*dt;a.vz+=dz*f*mb*ka*dt;b.vx-=dx*f*ma*kb*dt;b.vy-=dy*f*ma*kb*dt;b.vz-=dz*f*ma*kb*dt}}
+ // pick a time step small enough for the tightest orbit: about 1/40 of its orbital timescale
+ const BL2=bodies.length,RV=bodies.map(b=>visR(b));let hmin=dt;
+ for(let i=0;i<BL2;i++){const a=bodies[i];for(let j=i+1;j<BL2;j++){const b=bodies[j],r2=(b.x-a.x)**2+(b.y-a.y)**2+(b.z-a.z)**2;if(r2>4e4)continue;const tau=Math.sqrt((r2+soft2(RV[i],RV[j]))**1.5/(GG*(a.mass+b.mass+1e-6)));if(tau*.025<hmin)hmin=tau*.025}}
+ const nsub=Math.min(16,Math.ceil(dt/Math.max(hmin,1e-4))),hs=dt/nsub;
+ for(let s=0;s<nsub;s++){
+  for(let i=0;i<bodies.length;i++){const a=bodies[i];if(a.dead)continue;for(let j=i+1;j<bodies.length;j++){const b=bodies[j];if(b.dead)continue;const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,r2=dx*dx+dy*dy+dz*dz;if(r2>1e8)continue;const r=Math.sqrt(r2);
+   const ra=RV[i],rb=RV[j],ca=a.kind==='cloud'?ra*.6:ra,cb=b.kind==='cloud'?rb*.6:rb;if(r<(ca+cb)*.6){collide(a,b);continue}
+   // equal and opposite forces from true masses: a heavy star barely notices a small one, a small one swings around a heavy one
+   const e2=soft2(ra,rb),q=r2+e2,f=GG/(q*Math.sqrt(q))*hs;a.vx+=dx*f*b.mass;a.vy+=dy*f*b.mass;a.vz+=dz*f*b.mass;b.vx-=dx*f*a.mass;b.vy-=dy*f*a.mass;b.vz-=dz*f*a.mass}}
+  for(const b of bodies)if(!b.dead){b.x+=b.vx*hs;b.y+=b.vy*hs;b.z+=b.vz*hs}}
  bodies=bodies.filter(b=>!b.dead);let nb=0;planetsStep(dt);
  // binary pairs: gas falling onto them changes their masses, so ease their orbit back toward a steady circle instead of letting it decay
  for(const a of bodies){if(!a.pair||a.pair<a.id)continue;const b=bodies.find(o=>o.id===a.pair);if(!b||b.kind==='cloud'){a.pair=0;continue}
-  const dx=b.x-a.x,dz=b.z-a.z,r=Math.hypot(dx,dz)||1,ux=dx/r,uz=dz/r,rvx=b.vx-a.vx,rvz=b.vz-a.vz,g1=gm(a.mass),g2=gm(b.mass),vc=Math.sqrt(60*(g1+g2)/(r*r+16)*r),vt=-rvx*uz+rvz*ux,sg=vt<0?-1:1,
+  const dx=b.x-a.x,dz=b.z-a.z,r=Math.hypot(dx,dz)||1,ux=dx/r,uz=dz/r,rvx=b.vx-a.vx,rvz=b.vz-a.vz,g1=a.mass,g2=b.mass,vc=vcirc(g1+g2,r,soft2(visR(a),visR(b))),vt=-rvx*uz+rvz*ux,sg=vt<0?-1:1,
    tx=-uz*sg*vc,tz=ux*sg*vc,k=Math.min(1,.5*dt),cx=(tx-rvx)*k,cz=(tz-rvz)*k,wa=g2/(g1+g2),wb=g1/(g1+g2);a.vx-=cx*wa;a.vz-=cz*wa;b.vx+=cx*wb;b.vz+=cz*wb}
  for(const b of bodies){const d=1;// no drag: bodies keep their momentum until they hit something
- if(bub&&b.inB){const k=LG.idx(b.x-O[0],b.z-O[2]);if(k>=0){b.vx+=LG.fx[k]*dt*.2*inert(b);b.vz+=LG.fz[k]*dt*.2*inert(b)}}else{const f=lfAt(b.x*SL,b.z*SL);if(f){const g=f.pull(b.x*SL,b.z*SL);b.vx+=g[0]/SL*dt*inert(b);b.vz+=g[1]/SL*dt*inert(b)}}b.vx*=d;b.vy*=d;b.vz*=d;b.vy-=b.y*.02*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;
+ if(bub&&b.inB){const k=LG.idx(b.x-O[0],b.z-O[2]);if(k>=0){b.vx+=LG.fx[k]*dt*.2*inert(b);b.vz+=LG.fz[k]*dt*.2*inert(b)}}else{const f=lfAt(b.x*SL,b.z*SL);if(f){const g=f.pull(b.x*SL,b.z*SL);b.vx+=g[0]/SL*dt*.25*inert(b);b.vz+=g[1]/SL*dt*.25*inert(b)}}b.vx*=d;b.vy*=d;b.vz*=d;b.vy-=b.y*.02*dt;
   if(bub&&b.inB&&nb<256){const j=nb++;BR[j]=b;BX[j]=b.x-O[0];BY[j]=b.y-O[1];BZ[j]=b.z-O[2];BP[j]=GL*gm(b.pull);BG[j]=(30+14*Math.cbrt(b.pull))**2;BC[j]=b.cap*b.cap;BD[j]=(b.dr||0)**2;BL[j]=b.lum;BM[j]=b.mode}}
  if(bub){const damp=Math.exp(-.2*dt),jt=.25*dt;
   // use whichever is faster on this machine: the graphics card wins once many stars are pulling on the gas
@@ -526,14 +534,14 @@ void main(){int id=gl_VertexID,n2=2*uHS,di=id/n2-uHS,dj=id%n2-uHS,i=uC.x+di,j=uC
  const GRD=mkP(`#version 300 es
 precision highp float;precision highp int;uniform mat4 vp;uniform vec4 uW[120];uniform int uNW,uGN;uniform float uSp,uS2,uFy,uSc;uniform vec2 uG0;out vec4 vc;
 void main(){int id=gl_VertexID,q=id/4,r=id%4,a=q/uGN,c=q%uGN,na=r==0?a:r==1?a:r==2?c:c+1,nc=r==0?c:r==1?c+1:a;
- float x=uG0.x+float(na)*uSp,z=uG0.y+float(nc)*uSp,ds=0.;for(int k=0;k<120;k++){if(k>=uNW)break;vec2 d=vec2(x,z)-uW[k].xy;ds+=uW[k].z/(dot(d,d)/uS2+1.);}
- float dep=3.*tanh(ds/3.),h=float(uGN)*.5,e=length(vec2(float(na)-h,float(nc)-h))/h,fade=max(0.,1.-e*e),t=min(1.,dep/1.5);
- gl_Position=vp*vec4(x,-dep*uSc-uFy,z,1.);vc=vec4(.25+.75*t,.3+.35*t,.85-.35*t,(.16+.5*t)*fade);}`,`#version 300 es
+ float x=uG0.x+float(na)*uSp,z=uG0.y+float(nc)*uSp,ds=0.;for(int k=0;k<120;k++){if(k>=uNW)break;vec2 d=vec2(x,z)-uW[k].xy;ds+=uW[k].z*max(0.,inversesqrt(dot(d,d)+uW[k].w*uW[k].w)-1./(14.*uSc));}
+ float dep=3.*tanh(ds/(3.*uSc)),h=float(uGN)*.5,e=length(vec2(float(na)-h,float(nc)-h))/h,fade=max(0.,1.-e*e),t=min(1.,dep/1.5);
+ gl_Position=vp*vec4(x,-dep*uSc-uFy,z,1.);vc=vec4(.25+.75*t,.3+.35*t,.85-.35*t,(.12+.22*t)*fade);}`,`#version 300 es
 precision highp float;in vec4 vc;out vec4 o;void main(){o=vec4(vc.rgb*vc.a,0.);}`);
  function grid(F){const sp=Math.pow(2,Math.round(Math.log2(cam.dist/72)*2)/2),i0=Math.round(F[0]/sp)-GN/2,j0=Math.round(F[2]/sp)-GN/2,ext=GN/2*sp,Wl=[];
-  for(const b of bodies){const x=b.x*SL,z=b.z*SL;if(Math.abs(x-F[0])>ext+sp*12||Math.abs(z-F[2])>ext+sp*12)continue;const m=b.kind==='cloud'?b.mass+b.boost:b.mass;Wl.push([x-F[0],z-F[2],.28*Math.log1p(m*3)]);
-   for(const p of b.planets){const q=planetPos(b,p);Wl.push([q[0]*SL-F[0],q[2]*SL-F[2],.28*Math.log1p((p.code===2?.002:p.code===3?.0005:.00003)*3e3)])}}
-  if(Wl.length>120)Wl.sort((a,b)=>b[2]-a[2]);const n=Math.min(120,Wl.length),W4=new Float32Array(480);for(let k=0;k<n;k++){W4[k*4]=Wl[k][0];W4[k*4+1]=Wl[k][1];W4[k*4+2]=Wl[k][2]}
+  for(const b of bodies){const x=b.x*SL,z=b.z*SL;if(Math.abs(x-F[0])>ext+sp*12||Math.abs(z-F[2])>ext+sp*12)continue;const m=b.kind==='cloud'?b.mass+b.boost:b.mass,sc=cam.dist/18;Wl.push([x-F[0],z-F[2],6*m,Math.max(visR(b)*SL,sc*.25)]);
+   for(const p of b.planets){const q=planetPos(b,p);Wl.push([q[0]*SL-F[0],q[2]*SL-F[2],6*(p.code===2?.001:p.code===3?.00005:.000003),Math.max(p.R*SL,sc*.25)])}}
+  if(Wl.length>120)Wl.sort((a,b)=>b[2]-a[2]);const n=Math.min(120,Wl.length),W4=new Float32Array(480);for(let k=0;k<n;k++){W4[k*4]=Wl[k][0];W4[k*4+1]=Wl[k][1];W4[k*4+2]=Wl[k][2];W4[k*4+3]=Wl[k][3]}
   const U=GRD.U;gl.useProgram(GRD.p);gl.bindVertexArray(lvao);gl.uniformMatrix4fv(U.vp,false,VP);gl.uniform4fv(U.uW,W4);gl.uniform1i(U.uNW,n);gl.uniform1i(U.uGN,GN);gl.uniform1f(U.uSp,sp);const sc=cam.dist/18;gl.uniform1f(U.uS2,(sc*1.6)**2);gl.uniform1f(U.uSc,sc);gl.uniform1f(U.uFy,F[1]);gl.uniform2f(U.uG0,i0*sp-F[0],j0*sp-F[2]);
   gl.drawArrays(gl.LINES,0,4*GN*(GN+1));gl.useProgram(prog)}
  // ---- live gas physics: one shader run per particle per step, using transform feedback
