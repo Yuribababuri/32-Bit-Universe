@@ -1,7 +1,11 @@
 name: Release
+# Runs whenever the version in package.json changes on main (or by hand from the Actions tab).
+# electron-builder creates the vX.Y.Z tag and GitHub Release itself; installed apps update from it.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['package.json', '.github/workflows/release.yml']
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:

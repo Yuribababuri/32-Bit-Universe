@@ -19,13 +19,8 @@ The repository must be **public** so installed copies can read its releases with
 
 1. Change the game in `app/index.html` (or anything else).
 2. Bump `version` in `package.json`, e.g. `0.1.0` to `0.2.0`.
-3. Commit, then tag and push:
-   ```
-   git tag v0.2.0
-   git push origin main --tags
-   ```
-4. The **Release** workflow builds Windows, macOS and Linux installers and publishes them to a GitHub Release. Every installed copy picks it up automatically.
+3. Commit and push to `main`.
 
-The tag must match the version in `package.json` with a `v` in front.
+Changing `package.json` on `main` runs the **Release** workflow. It builds Windows, macOS and Linux installers, creates the `vX.Y.Z` tag and publishes a GitHub Release. Every installed copy picks it up automatically. You can also run it by hand from the Actions tab. If the version did not change, electron-builder skips publishing because that release already exists.
 
 Note: macOS builds are unsigned, so macOS blocks auto-update until the app is code-signed with an Apple Developer ID. Windows and Linux (AppImage) update without signing; Windows shows a SmartScreen warning on first install.
