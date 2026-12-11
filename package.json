@@ -1,0 +1,32 @@
+{
+  "name": "32-bit-universe",
+  "productName": "32 Bit Galaxy",
+  "version": "0.1.0",
+  "description": "A 3D pixel-art universe game: compress gas into galaxies, stars and planets, zoom down to their surfaces, and forge all 118 elements.",
+  "main": "main.js",
+  "author": "Yuri",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder",
+    "release": "electron-builder --publish always"
+  },
+  "dependencies": {
+    "electron-log": "^5.4.4",
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "io.github.yuribababuri.galaxy32",
+    "productName": "32 Bit Galaxy",
+    "files": ["main.js", "preload.js", "app/**/*"],
+    "publish": [{ "provider": "github", "owner": "Yuribababuri", "repo": "32-Bit-Universe", "releaseType": "release" }],
+    "win": { "target": "nsis" },
+    "nsis": { "oneClick": true, "perMachine": false },
+    "mac": { "target": ["dmg", "zip"], "category": "public.app-category.games" },
+    "linux": { "target": "AppImage", "category": "Game" }
+  }
+}

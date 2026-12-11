@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>32 Bit Galaxy</title>
+<meta name="claude:search" content="A 3D pixel-art universe sandbox game. Cold gas in a cosmic web clumps under gravity into galaxies; zoom from the whole universe into a galaxy, a star system and down to a planet's surface with oceans, land and clouds. Stars ignite, collide and explode, shockwaves trigger new stars, and all 118 elements of the periodic table can be made. It resembles a god game or a stellar evolution simulator with a retro low-resolution look.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet, wondrous retro space toy: few words, every pixel earned
+   IDEA: an old 32-bit console cartridge of the whole universe; the HUD is its chunky bezel
+   PICTURE: the live 3D pixel universe itself, full bleed, zoomable from cosmic web to a planet's coastline
+   COLOUR and TYPE: deep space #05040b, starlight white ink, hydrogen blue accent, element-origin colours in the periodic table; Pixelify Sans
+   LAYOUT: game fills the screen; tools left, periodic table and milestones right, log bottom left, info card bottom right */
+:root{color-scheme:dark;--bg:#05040b;--ink:#eef0ff;--dim:#8d93b8;--pn:rgba(10,11,26,.88);--ln:#2b2f57;--ac:#6f8fff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Pixelify Sans",ui-monospace,monospace;overflow:hidden;user-select:none;-webkit-user-select:none}
+#cv{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none;cursor:crosshair}
+#hud{position:fixed;inset:0;pointer-events:none}
+.pnl{position:absolute;pointer-events:auto;background:var(--pn);border:2px solid var(--ln);box-shadow:0 0 0 2px #000,4px 4px 0 2px rgba(0,0,0,.6);padding:10px 12px}
+h1{font-size:26px;line-height:1.05;margin:0;font-weight:700}
+h2{font-size:15px;margin:12px 0 6px;font-weight:600;color:var(--dim)}
+h2:first-child{margin-top:0}
+#top{left:12px;top:12px;display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;max-width:calc(100% - 330px)}
+#top span{color:var(--dim);font-size:14px;white-space:nowrap}
+#top #view{color:var(--ink)}
+#tools{left:12px;top:70px;display:flex;flex-direction:column;gap:6px;width:156px}
+button{font:inherit;color:var(--ink);background:#141735;border:2px solid var(--ln);padding:8px 10px;min-height:40px;cursor:pointer;text-align:left}
+button:hover{background:#1c2050}
+button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+button.on{background:var(--ac);border-color:#b9c7ff;color:#05040b}
+button b{display:inline-block;width:18px;opacity:.6;font-weight:400}
+.row{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.row button{flex:1 0 28%;text-align:center;padding:6px 0;min-height:36px}
+.lab{font-size:13px;color:var(--dim);margin-top:6px}
+#side{right:12px;top:12px;width:300px;max-height:calc(100% - 24px);overflow:auto}
+#els{display:grid;grid-template-columns:repeat(18,1fr);gap:1px}
+.el{aspect-ratio:1;background:#12142a;cursor:pointer}
+.el.got{background:var(--c)}
+.el.cur{outline:2px solid #fff;outline-offset:-1px}
+#elinfo{font-size:13px;color:var(--dim);min-height:36px;margin-top:6px}
+#elinfo b{color:var(--ink)}
+#legend{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;font-size:13px;color:var(--dim);margin-top:4px}
+#legend i{display:inline-block;width:10px;height:10px;margin-right:5px}
+#ms{list-style:none;margin:0;padding:0;font-size:14px}
+#ms li{padding:2px 0 2px 22px;position:relative;color:var(--dim)}
+#ms li::before{content:"";position:absolute;left:2px;top:7px;width:10px;height:10px;border:2px solid #3a3f66}
+#ms li.ok{color:var(--ink)}
+#ms li.ok::before{background:#7dff9a;border-color:#7dff9a}
+#info{right:324px;bottom:12px;width:270px;font-size:14px}
+#info h3{margin:0 0 4px;font-size:18px;line-height:1.15}
+#info .k{color:var(--dim)}
+#info .go{margin-top:8px;width:100%;text-align:center;min-height:36px;padding:4px}
+.bar{height:8px;background:#1a1d3a;margin:3px 0 6px}.bar>span{display:block;height:100%;background:var(--ac)}
+#log{position:absolute;left:186px;bottom:12px;width:min(460px,calc(100% - 820px));min-width:260px;display:flex;flex-direction:column;gap:3px;font-size:14px}
+#log div{background:rgba(5,4,11,.78);padding:3px 8px;border-left:4px solid var(--c,#6f8fff);animation:in .4s steps(4)}
+@keyframes in{from{opacity:0;transform:translateX(-12px)}}
+#hint{left:186px;top:70px;max-width:330px;font-size:14px;color:#cfd4ff}
+#hint:empty{display:none}
+#ring{position:fixed;width:20px;height:20px;border:2px dashed #9fb3ff;pointer-events:none;transform:translate(-50%,-50%);display:none}
+#intro{position:fixed;inset:0;display:grid;place-items:center;background:rgba(5,4,11,.72);pointer-events:auto;padding:16px}
+#intro .pnl{position:relative;max-width:540px;padding:22px 24px}
+#intro h1{font-size:44px;margin-bottom:10px}
+#intro p{margin:0 0 10px;color:#cfd4ff}
+#intro button{margin-top:6px;font-size:18px;padding:10px 22px}
+#nogl{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:24px}
+@media(max-width:1000px){#info{right:12px;bottom:auto;top:12px;z-index:2}#log{width:calc(100% - 520px)}}
+@media(max-width:760px){
+ #side{width:220px;top:auto;bottom:12px;max-height:44%}
+ #info{width:210px;top:70px}
+ #log{left:146px;width:calc(100% - 380px);min-width:0}
+ #hint{display:none}
+ #top{max-width:calc(100% - 24px)}
+ #tools{width:124px}
+}
+@media(prefers-reduced-motion:reduce){#log div{animation:none}}
+</style></head><body>
+<canvas id="cv"></canvas>
+<div id="hud">
+ <header class="pnl" id="top"><h1>32 Bit Galaxy</h1><span id="view">Universe</span><span id="clock">t = 0</span><span id="stats"></span></header>
+ <nav class="pnl" id="tools" aria-label="Tools">
+  <button data-tool="compress" class="on" title="Click to make gas denser. Hold longer to compress harder."><b>1</b>Compress</button>
+  <button data-tool="fling" title="Drag from a star to throw it"><b>2</b>Fling</button>
+  <button data-tool="inspect" title="Click anything to see what it is made of"><b>3</b>Inspect</button>
+  <div class="lab">Speed (an M dwarf lives ~6 h at 1×)</div>
+  <div class="row" id="speed"><button data-sp="0" title="Pause (space)">II</button><button data-sp="1" class="on">1×</button><button data-sp="4">4×</button><button data-sp="40">40×</button><button data-sp="400">400×</button></div>
+  <div class="lab">Zoom</div>
+  <div class="row"><button id="zin" title="Zoom in (+)">+</button><button id="zout" title="Zoom out (−)">−</button><button id="zuni" title="Fly out to the universe (U)">All</button></div>
+  <div class="lab">Pixel size</div>
+  <div class="row" id="pix"><button data-px="2">S</button><button data-px="3" class="on">M</button><button data-px="5">L</button></div>
+  <div class="lab">Drag to orbit. Right-drag or WASD to pan. Scroll to zoom. Double-click anything to fly to it.</div>
+ </nav>
+ <div class="pnl" id="hint"></div>
+ <aside class="pnl" id="side"><h2 id="elh">Elements 2 / 118</h2><div id="els"></div><div id="elinfo">Click a square to see where that element comes from.</div><div id="legend"></div><h2>Milestones</h2><ol id="ms"></ol></aside>
+ <section class="pnl" id="info" hidden></section>
+ <div id="log" aria-live="polite"></div>
+ <div id="intro"><div class="pnl"><h1>32 Bit Galaxy</h1>
+  <p>A universe of cold hydrogen and helium, strung out in a cosmic web far bigger than your screen. Nothing heavier exists yet.</p>
+  <p>Gas pulls on nearby gas. Compress it and dense knots collapse into galaxies. Fly into one and compress again: clouds collapse into protostars, and past 10 million kelvin fusion ignites. Each ignition sends out a shockwave that can squeeze nearby gas into new stars.</p>
+  <p>Stars swell, collide and explode, and every death forges new elements. Planets only form where heavy elements exist. Zoom all the way down to their surfaces. Can you fill all 118 squares of the periodic table?</p>
+  <button id="go">Begin</button></div></div>
+</div>
+<div id="ring"></div>
+<div id="nogl"><p>This game needs WebGL 2, which this browser or device has turned off.</p></div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const cv=$('cv'),gl=cv.getContext('webgl2',{antialias:false,alpha:false});
+if(!gl){$('nogl').style.display='grid';return}
+// ================= elements =================
+const NAMES='Hydrogen,Helium,Lithium,Beryllium,Boron,Carbon,Nitrogen,Oxygen,Fluorine,Neon,Sodium,Magnesium,Aluminium,Silicon,Phosphorus,Sulfur,Chlorine,Argon,Potassium,Calcium,Scandium,Titanium,Vanadium,Chromium,Manganese,Iron,Cobalt,Nickel,Copper,Zinc,Gallium,Germanium,Arsenic,Selenium,Bromine,Krypton,Rubidium,Strontium,Yttrium,Zirconium,Niobium,Molybdenum,Technetium,Ruthenium,Rhodium,Palladium,Silver,Cadmium,Indium,Tin,Antimony,Tellurium,Iodine,Xenon,Caesium,Barium,Lanthanum,Cerium,Praseodymium,Neodymium,Promethium,Samarium,Europium,Gadolinium,Terbium,Dysprosium,Holmium,Erbium,Thulium,Ytterbium,Lutetium,Hafnium,Tantalum,Tungsten,Rhenium,Osmium,Iridium,Platinum,Gold,Mercury,Thallium,Lead,Bismuth,Polonium,Astatine,Radon,Francium,Radium,Actinium,Thorium,Protactinium,Uranium,Neptunium,Plutonium,Americium,Curium,Berkelium,Californium,Einsteinium,Fermium,Mendelevium,Nobelium,Lawrencium,Rutherfordium,Dubnium,Seaborgium,Bohrium,Hassium,Meitnerium,Darmstadtium,Roentgenium,Copernicium,Nihonium,Flerovium,Moscovium,Livermorium,Tennessine,Oganesson'.split(',');
+const SYM='H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og'.split(' ');
+const CATS='bbcccll'+'m'.repeat(15)+'i'.repeat(6)+'m'.repeat(9)+'lllll'+'d'+'rrrr'+'lll'+'rrrrr'+'lllll'+'d'+'r'.repeat(18)+'llll'+'dddddd'+'rdrdr'+'s'.repeat(24);
+const AB=[12,10.93,1.05,1.38,2.7,8.43,7.83,8.69,4.56,7.93,6.24,7.6,6.45,7.51,5.41,7.12,5.5,6.4,5.03,6.34,3.15,4.95,3.93,5.64,5.43,7.5,4.99,6.22,4.19,4.56,3.04,3.65,2.3,3.34,2.54,3.25,2.52,2.87,2.21,2.58,1.46,1.88,0,1.75,.91,1.57,.94,1.71,.8,2.04,1.01,2.18,1.55,2.24,1.08,2.18,1.1,1.58,.72,1.42,0,.96,.52,1.07,.3,1.1,.48,.92,.1,.84,.1,.85,-.12,.85,.26,1.4,1.38,1.62,.92,1.17,.9,1.75,.65,0,0,0,0,0,0,.02,0,-.54,0,-1];
+const CI={b:['#6f8fff','the Big Bang','Big Bang'],c:['#b48cff','cosmic rays shattering atoms','Cosmic rays'],l:['#ffa860','dying sun-like stars','Dying small stars'],m:['#40e0c8','exploding massive stars','Massive star blasts'],i:['#ff6a40','exploding white dwarfs and supernovae','White dwarf blasts'],r:['#ffc830','colliding neutron stars','Neutron star crashes'],d:['#a8ff60','radioactive decay','Radioactive decay'],s:['#ff60d0','only by a civilisation in a lab','Made by life']};
+const NE=118,EL=SYM.map((s,i)=>({s,n:NAMES[i],z:i+1,cat:CATS[i]})),EI={};EL.forEach((e,i)=>EI[e.s]=i);
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+const OVR={He:'#f0d870',Fe:'#ff5a30',O:'#60e0ff',C:'#c8a080',Au:'#ffd040',Si:'#e0b070'};
+const ECOL=EL.map((e,i)=>{const c=hex(OVR[e.s]||CI[e.cat][0]),v=.8+((i*37)%19)/45;return c.map(x=>Math.min(1,x*v))});
+const ECSS=ECOL.map(c=>'#'+c.map(x=>Math.round(x*255).toString(16).padStart(2,'0')).join(''));
+const CP={};for(const k of 'bclmir'){const c=[];let t=0;EL.forEach((e,i)=>{if(e.cat!==k)return;let w=k==='b'?(i?8:92):Math.pow(10,.3*(AB[i]??.5));if(!(w>0))w=.5;t+=w;c.push([t,i])});CP[k]={c,t}}
+const catPick=k=>{const r=CP[k],x=Math.random()*r.t;for(const[c,i]of r.c)if(x<c)return i;return r.c[r.c.length-1][1]};
+const RC=w=>{const c=[];let t=0;for(const k in w){if(!(w[k]>0))continue;t+=w[k];c.push([t,isNaN(k)?k:+k])}return{c,t}};
+const REC={prim:RC({b:1}),pn:RC({b:65,l:35}),sn:RC({b:38,m:50,i:9,l:1.5,c:1.5}),ia:RC({i:72,m:28}),kn:RC({r:88,i:7,l:5}),mg:RC({b:90,l:10}),tc:RC({42:1})};
+const pick=r=>{const x=Math.random()*r.t;for(const[c,k]of r.c)if(x<c)return typeof k==='string'?catPick(k):k;return 0};
+const mixRec=(Z,age)=>RC({b:100,m:14*Z,i:4*Z,l:6*Z,c:.5*Z,r:age>120?.8*Z:0});
+const CLS=[[16,'O','#9bb0ff'],[2.1,'B','#aabfff'],[1.4,'A','#d4deff'],[1.04,'F','#f8f7ff'],[.8,'G','#fff1d8'],[.45,'K','#ffc890'],[0,'M','#ff9a5a']];
+const cls=m=>CLS.find(c=>m>=c[0]);
+const MS=[['halo','Compress the cosmic web'],['galaxy','Light up a galaxy'],['ignite','Ignite fusion in a star'],['trigger','Trigger star birth with a shockwave'],['giant','See a star swell into a giant'],['carbon','Forge carbon'],['sn','Trigger a supernova'],['planet','Form a planet'],['surface','Zoom down to a planet\'s surface'],['bh','Create a black hole'],['collide','Collide two stars'],['gold','Make gold'],['life','Find a habitable world'],['galmerge','Merge two galaxies'],['civ','Let life make new elements']];
+const done={},seen=new Uint8Array(NE),ecount=new Int32Array(NE);seen[0]=seen[1]=1;let newQ=[],decayAt=0;
+const rng=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const gs=r=>(r()+r()+r()-1.5)*1.15;
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>{const l=Math.hypot(...a)||1;return[a[0]/l,a[1]/l,a[2]/l]};
+// ================= self-gravity grid: gas pulls on nearby gas =================
+function Grid(n,ext,G,soft){const cell=2*ext/n,cnt=new Float32Array(n*n),fx=new Float32Array(n*n),fz=new Float32Array(n*n),K=[],R=3;
+ for(let a=-R;a<=R;a++)for(let b=-R;b<=R;b++){if(!a&&!b)continue;const dx=a*cell,dz=b*cell,q=dx*dx+dz*dz+soft;K.push([a,b,G*dx/(q*Math.sqrt(q)),G*dz/(q*Math.sqrt(q))])}
+ return{n,ext,cell,cnt,fx,fz,
+  idx(x,z){const i=Math.floor((x+ext)/cell),j=Math.floor((z+ext)/cell);return i<0||j<0||i>=n||j>=n?-1:i*n+j},
+  build(X,Z,al,M){cnt.fill(0);for(let p=0;p<M;p++){if(!al[p])continue;const k=this.idx(X[p],Z[p]);if(k>=0)cnt[k]++}
+   for(let i=0;i<n;i++)for(let j=0;j<n;j++){let ax=0,az=0;for(const[a,b,kx,kz]of K){const ii=i+a,jj=j+b;if(ii<0||jj<0||ii>=n||jj>=n)continue;const c=cnt[ii*n+jj];if(c){ax+=c*kx;az+=c*kz}}fx[i*n+j]=ax;fz[i*n+j]=az}},
+  densest(){let m=0,k=-1;for(let i=0;i<n*n;i++)if(cnt[i]>m){m=cnt[i];k=i}return k<0?null:{c:m,x:(Math.floor(k/n)+.5)*cell-ext,z:(k%n+.5)*cell-ext}}}}
+// ================= universe =================
+const SL=.25,RG=135*SL,NC=6000,UEXT=3000,MAXD=2200,MAXH=40;
+const ux=new Float64Array(NC),uy=new Float64Array(NC),uz=new Float64Array(NC),uvx=new Float32Array(NC),uvy=new Float32Array(NC),uvz=new Float32Array(NC),ual=new Uint8Array(NC);
+let halos=[],TU=0,nid=1,ushocks=[],ufx=[];
+{const r=Math.random,nodes=[];for(let i=0;i<52;i++)nodes.push([(r()*2-1)*UEXT,(r()*2-1)*360,(r()*2-1)*UEXT]);const segs=[];
+ nodes.forEach(a=>{const d=nodes.map((b,j)=>[Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]),j]).sort((p,q)=>p[0]-q[0]);for(let k=1;k<=2;k++)segs.push([a,nodes[d[k][1]]])});
+ for(let i=0;i<NC;i++){let p;if(r()<.72){const[a,b]=segs[Math.floor(r()*segs.length)],t=r();p=[a[0]+(b[0]-a[0])*t+gs(r)*45,a[1]+(b[1]-a[1])*t+gs(r)*45,a[2]+(b[2]-a[2])*t+gs(r)*45]}else{const a=nodes[Math.floor(r()*nodes.length)];p=[a[0]+gs(r)*120,a[1]+gs(r)*80,a[2]+gs(r)*120]}
+  ux[i]=p[0];uy[i]=p[1];uz[i]=p[2];ual[i]=1}}
+const UG=Grid(64,UEXT*1.1,2000,10000);
+const gmU=m=>m<30?m:30+Math.log1p(m-30);
+function mkHalo(x,y,z,boost,why){const n=norm([Math.random()*.9-.45,1,Math.random()*.9-.45]),e1=norm(cross(n,[1,0,0])),e2=cross(e1,n);
+ const h={id:nid++,x,y,z,vx:0,vy:0,vz:0,boost,gas:0,stars:0,age:0,lit:false,type:'',arms:2+Math.floor(Math.random()*3),seed:Math.floor(Math.random()*1e9),n,e1,e2,merged:0,pts:null,bucket:-1,snap:null,pull:boost,cap:14};
+ const r=rng(h.seed);h.cl=[0,1,2,3].map(()=>[gs(r)*45,gs(r)*45]);halos.push(h);if(why)log(why.replace('#?','#'+h.id),'#8fa8ff');return h}
+const hName=h=>(h.lit?(h.type==='elliptical'?'Elliptical galaxy ':h.type==='irregular'?'Dwarf galaxy ':'Spiral galaxy '):'Protogalaxy ')+'#'+h.id;
+function lightGalaxy(h){h.lit=true;h.type='irregular';log(hName(h)+' lit up! Its first stars ignited and the shockwave is racing through the cosmic web.','#ffe0a0');mile('galaxy');ufx.push({x:h.x,y:h.y,z:h.z,c:[1,.9,.7],s:RG*3,d:2.5,t:0,k:3});ushocks.push({x:h.x,y:h.y,z:h.z,r:RG,v:90,max:520,sec:new Float32Array(24),src:h})}
+function galType(h){return h.merged?'elliptical':h.gas+h.stars<35?'irregular':'spiral'}
+function localPoint(h,r){if(h.type==='elliptical')return[gs(r)*50,gs(r)*28,gs(r)*40,0];
+ if(h.type==='irregular'){const c=h.cl[Math.floor(r()*4)];return[c[0]+gs(r)*24,gs(r)*7,c[1]+gs(r)*24,1]}
+ if(r()<.17)return[gs(r)*14,gs(r)*8,gs(r)*14,0];const rad=12+Math.pow(r(),.85)*120,arm=Math.floor(r()*h.arms),th=arm*6.2832/h.arms+Math.log(rad/12)*2.3+gs(r)*.28;return[Math.cos(th)*rad,gs(r)*3,Math.sin(th)*rad,1]}
+const L2U=(h,x,y,z)=>[h.x+(h.e1[0]*x+h.n[0]*y+h.e2[0]*z)*SL,h.y+(h.e1[1]*x+h.n[1]*y+h.e2[1]*z)*SL,h.z+(h.e1[2]*x+h.n[2]*y+h.e2[2]*z)*SL];
+const U2L=(h,p)=>{const d=[(p[0]-h.x)/SL,(p[1]-h.y)/SL,(p[2]-h.z)/SL];return[dot(d,h.e1),dot(d,h.n),dot(d,h.e2)]};
+function genPts(h){const tot=h.gas+h.stars,n=Math.min(1600,160+Math.floor(tot*9)),r=rng(h.seed+h.bucket*7),P=new Float32Array(n*3),C=new Float32Array(n*3),young=h.gas/(tot+1);
+ for(let i=0;i<n;i++){const p=localPoint(h,r),u=L2U(h,p[0],p[1],p[2]);P[i*3]=u[0]-h.x;P[i*3+1]=u[1]-h.y;P[i*3+2]=u[2]-h.z;let c;
+  if(p[3]===0)c=[1,.82,.58];else{const q=r();c=q<.26*young?[1,.42,.7]:q<.6?[.68,.8,1]:[1,.95,.86]}const v=.45+r()*.55;C[i*3]=c[0]*v;C[i*3+1]=c[1]*v;C[i*3+2]=c[2]*v}
+ h.pts=P;h.pc=C;h.pn=n}
+let useed=0;
+function stepU(dt){TU+=dt;
+ useed+=dt;if(useed>.5){useed=0;UG.build(ux,uz,ual,NC);
+  if(Math.random()<.035&&halos.length<MAXH){const d=UG.densest();if(d&&d.c>=18&&!halos.some(h=>Math.hypot(h.x-d.x,h.z-d.z)<300)){let sy=0,k=0;for(let i=0;i<NC;i+=3)if(ual[i]&&Math.hypot(ux[i]-d.x,uz[i]-d.z)<UG.cell){sy+=uy[i];k++}mkHalo(d.x,k?sy/k:0,d.z,5,'Gas in the cosmic web clumped under its own gravity: protogalaxy #? is collapsing.')}}}
+ for(const h of halos){h.pull=h.boost+h.gas+h.stars*.6;h.cap=14+3*Math.cbrt(h.gas+h.stars);
+  if(!h.lit&&h.gas>=18)lightGalaxy(h);
+  if(h.lit){const sf=.012*h.gas*dt;h.gas-=sf;h.stars+=sf;h.age+=dt;const ty=galType(h),bk=Math.floor(Math.log2(h.gas+h.stars+1));if(ty!==h.type||bk!==h.bucket){h.type=ty;h.bucket=bk;h.pts=null}
+   if(Math.random()<h.stars*.002*dt&&ufx.length<80){const p=localPoint(h,Math.random),u=L2U(h,p[0],p[1],p[2]);ufx.push({x:u[0],y:u[1],z:u[2],c:[1,.95,.8],s:4,d:.7,t:0,k:0})}}}
+ const nh=halos.length;
+ for(let i=0;i<nh;i++){const a=halos[i];if(a.dead)continue;for(let j=i+1;j<nh;j++){const b=halos[j];if(b.dead||a.dead)continue;const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,r2=dx*dx+dy*dy+dz*dz,r=Math.sqrt(r2);
+  if(r<28+Math.cbrt(a.gas+b.gas+a.stars+b.stars)*2){const big=a.gas+a.stars>=b.gas+b.stars;mergeHalo(big?a:b,big?b:a);continue}
+  const f=25/(r2+900)/r,ga=gmU(a.pull),gb=gmU(b.pull);a.vx+=dx*f*gb*dt;a.vy+=dy*f*gb*dt;a.vz+=dz*f*gb*dt;b.vx-=dx*f*ga*dt;b.vy-=dy*f*ga*dt;b.vz-=dz*f*ga*dt}}
+ halos=halos.filter(h=>!h.dead);
+ for(const h of halos){const k=UG.idx(h.x,h.z);if(k>=0){h.vx+=UG.fx[k]*dt*.3;h.vz+=UG.fz[k]*dt*.3}const d=Math.exp(-.15*dt);h.vx*=d;h.vy*=d;h.vz*=d;h.x+=h.vx*dt;h.y+=h.vy*dt;h.z+=h.vz*dt}
+ const M=halos.length,HX=halos.map(h=>h.x),HY=halos.map(h=>h.y),HZ=halos.map(h=>h.z),HP=halos.map(h=>1e4*gmU(h.pull)),HC=halos.map(h=>h.cap*h.cap),RNG2=520*520,damp=Math.exp(-.5*dt);
+ for(let i=0;i<NC;i++){if(!ual[i])continue;const x=ux[i],y=uy[i],z=uz[i];let ax=0,ay=0,az=0,gone=0;
+  const k=UG.idx(x,z);if(k>=0){ax+=UG.fx[k];az+=UG.fz[k]}
+  for(let j=0;j<M;j++){const dx=HX[j]-x,dy=HY[j]-y,dz=HZ[j]-z,r2=dx*dx+dy*dy+dz*dz;if(r2<HC[j]){ual[i]=0;halos[j].gas+=1;gone=1;break}if(r2>RNG2)continue;const q=r2+100,f=HP[j]/(q*Math.sqrt(q))*(1-r2/RNG2);ax+=dx*f;ay+=dy*f;az+=dz*f;ax-=dz*f*.3;az+=dx*f*.3}
+  if(gone)continue;const a2=ax*ax+ay*ay+az*az;if(a2>3600){const s=60/Math.sqrt(a2);ax*=s;ay*=s;az*=s}
+  uvx[i]=(uvx[i]+ax*dt)*damp;uvy[i]=(uvy[i]+ay*dt)*damp;uvz[i]=(uvz[i]+az*dt)*damp;ux[i]+=uvx[i]*dt;uy[i]+=uvy[i]*dt;uz[i]+=uvz[i]*dt}
+ for(const s of ushocks){const r0=s.r;s.r+=s.v*dt;for(let i=0;i<NC;i++){if(!ual[i])continue;const dx=ux[i]-s.x,dy=uy[i]-s.y,dz=uz[i]-s.z,d=Math.hypot(dx,dy,dz);if(d<r0-6||d>s.r+6||d<1)continue;const vr=(uvx[i]*dx+uvy[i]*dy+uvz[i]*dz)/d;if(vr<25){const a=(25-vr)/d;uvx[i]+=dx*a;uvy[i]+=dy*a;uvz[i]+=dz*a}const sc=Math.floor((Math.atan2(dz,dx)+Math.PI)/6.2832*8)%8;s.sec[sc*3]++;s.sec[sc*3+1]+=dx/d;s.sec[sc*3+2]+=dz/d}
+  if(s.r>s.max){s.done=1;let made=0;for(let q=0;q<8&&made<2;q++){if(s.sec[q*3]<10)continue;const l=Math.hypot(s.sec[q*3+1],s.sec[q*3+2])||1,x=s.x+s.sec[q*3+1]/l*s.max*.85,z=s.z+s.sec[q*3+2]/l*s.max*.85;if(halos.length<MAXH&&!halos.some(h=>Math.hypot(h.x-x,h.z-z)<260)){mkHalo(x,s.y,z,5,'The shockwave from '+hName(s.src)+' squeezed the cosmic web: protogalaxy #? is collapsing.');made++;mile('trigger')}}}}
+ ushocks=ushocks.filter(s=>!s.done);for(const f of ufx)f.t+=dt;ufx=ufx.filter(f=>f.t<f.d)}
+function mergeHalo(a,b){const both=a.lit&&b.lit;a.gas+=b.gas;a.stars+=b.stars;a.boost=Math.max(a.boost,b.boost);a.age=Math.max(a.age,b.age);if(both)a.merged=1;b.dead=1;
+ if(G===b){G=null;if(sel&&sel.t!=='h')sel=null}if(G===a&&both){saveLocal(a);G=null}b.snap=null;if(cam.goal.o===b)cam.goal={t:'h',o:a};
+ if(both){ufx.push({x:a.x,y:a.y,z:a.z,c:[1,.7,1],s:RG*4,d:3,t:0,k:3});log(hName(b)+' collided with '+hName(a)+'. Their stars mix into a giant elliptical galaxy.','#ff9ae0');mile('galmerge')}
+ else if(a.lit||b.lit)log(hName(a)+' swallowed a smaller protogalaxy.','#8fa8ff');if(b.lit&&!a.lit){a.lit=true}a.pts=null}
+// ================= local galaxy simulation =================
+const N=18000,PM=.02,GL=500,EPS2=9;
+const px=new Float32Array(N),py=new Float32Array(N),pz=new Float32Array(N),vx=new Float32Array(N),vy=new Float32Array(N),vz=new Float32Array(N),pe=new Uint8Array(N),alive=new Uint8Array(N),heat=new Float32Array(N);
+let evo=1,bodies=[],fx=[],shocks=[],T=0,speed=1,started=false,sel=null,G=null,free=0,lgrid=0,lcol=0,inflow=0;
+const LG=Grid(64,165,1.1,9);
+function spawn(i,x,y,z,a,b,c,e){px[i]=x;py[i]=y;pz[i]=z;vx[i]=a;vy[i]=b;vz[i]=c;pe[i]=e;alive[i]=1;if(!seen[e])discover(e)}
+function freeSlot(){for(let n=0;n<N;n++){free=(free+1)%N;if(!alive[free])return free}return -1}
+function mk(o){const b=Object.assign({id:nid++,vx:0,vy:0,vz:0,mass:0,boost:0,comp:{},age:0,planets:[],lastAcc:T,ph:'',tc:0,disk:{},t:0,dens:1},o);bodies.push(b);return b}
+const temp=m=>Math.round(5778*Math.pow(m,.54));
+const lum=m=>m<.43?.23*Math.pow(m,2.3):m<2?Math.pow(m,4):m<55?1.4*Math.pow(m,3.5):32000*m;
+const life=m=>m<=1?Math.min(60000,3600*Math.pow(m,-1.49)):Math.max(150,3600*Math.pow(m,-.81));// seconds at 1x: M dwarf ~6 h, Sun ~1 h, O star ~3 min
+function visR(b){const m=b.mass;switch(b.kind){case'cloud':return 1.6+2.6*Math.cbrt(m+b.boost);case'proto':return .7+.5*Math.pow(m,.4);case'star':{let r=.7+.9*Math.pow(m,.45);if(b.ph==='giant')r*=1+b.gf*(m>=8?6:4);return r}case'wd':return .45;case'ns':return .35;case'bh':return .9+.35*Math.cbrt(m);case'bd':return .55}return 1}
+function sampleIMF(d){const mn=.12*Math.pow(d,1.3);return Math.min(90,mn*Math.pow(1-Math.random()*.999,-1/.65))}
+const name=b=>(b.kind==='star'?cls(b.mass)[1]+'-type star ':b.kind==='cloud'?'Cloud ':b.kind==='proto'?'Protostar ':b.kind==='wd'?'White dwarf ':b.kind==='ns'?'Neutron star ':b.kind==='bh'?'Black hole ':'Brown dwarf ')+'#'+b.id;
+const gm=m=>m<3?m:3+Math.log1p(m-3);
+function initLocal(h){alive.fill(0);bodies=[];fx=[];shocks=[];T=0;const Z=Math.min(1,h.age/300),rec=Z>.02?mixRec(Z,h.age):REC.prim,n=h.type==='elliptical'?6000:12000;
+ for(let i=0;i<n;i++){const p=localPoint(h,Math.random);spawn(i,p[0],p[1],p[2],0,0,0,pick(rec))}free=n;
+ const k=Math.min(26,Math.floor(h.age/7));for(let j=0;j<k;j++){const p=localPoint(h,Math.random),m=sampleIMF(1.1),b=mk({kind:'star',ph:'main',x:p[0],y:p[1],z:p[2],mass:m});b.life=life(m);b.age=b.life*Math.random()*(m>3?.9:.97);b.comp={0:Math.round(m/PM*.9),1:Math.round(m/PM*.1)};
+  if(Z>.08&&Math.random()<.6){for(let q=0;q<60;q++){const e=pick(rec);b.disk[e]=(b.disk[e]||0)+1}formPlanets(b,true)}}
+ for(let j=0;j<Math.min(8,Math.floor(h.age/40));j++){const p=localPoint(h,Math.random),u=Math.random();mk({kind:u<.6?'wd':u<.9?'ns':'bh',x:p[0],y:p[1],z:p[2],mass:u<.6?.6:u<.9?1.4:6})}
+ log('Entered '+hName(h)+'. '+(Z<.02?'Its gas is still pure hydrogen and helium.':'Earlier generations of stars have seeded its gas with heavier elements.')+(k?' '+k+' older stars already shine here.':''),'#cfd4ff')}
+function saveLocal(h){h.snap={a:[px,py,pz,vx,vy,vz].map(x=>x.slice()),pe:pe.slice(),alive:alive.slice(),bodies,T}}
+function loadLocal(h){const s=h.snap;[px,py,pz,vx,vy,vz].forEach((x,i)=>x.set(s.a[i]));pe.set(s.pe);alive.set(s.alive);bodies=s.bodies;T=s.T;fx=[];shocks=[]}
+function activate(h){G=h;if(h.snap)loadLocal(h);else initLocal(h);LG.build(px,pz,alive,N)}
+function deactivate(){if(G)saveLocal(G);if(sel&&sel.t!=='h')sel=null;G=null}
+// ---------- events ----------
+function log(t,c){const d=document.createElement('div');d.textContent=t;d.style.setProperty('--c',c||'#6f8fff');const L=$('log');L.appendChild(d);while(L.children.length>5)L.firstChild.remove()}
+function mile(k){if(done[k]||!MS.some(x=>x[0]===k))return;done[k]=1;renderMS();log('Milestone: '+MS.find(x=>x[0]===k)[1],'#7dff9a');hint()}
+function discover(e){if(seen[e])return;seen[e]=1;newQ.push(e);if(EL[e].s==='C')mile('carbon');if(EL[e].s==='Au')mile('gold');if((EL[e].s==='U'||EL[e].s==='Th')&&!decayAt)decayAt=TU+20}
+function flushNew(){if(!newQ.length)return;const by={};for(const e of newQ)(by[EL[e].cat]=by[EL[e].cat]||[]).push(EL[e]);newQ=[];
+ for(const c in by){const l=by[c];log('New element'+(l.length>1?'s':'')+': '+(l.length>4?l.slice(0,4).map(e=>e.n).join(', ')+' and '+(l.length-4)+' more':l.map(e=>e.n).join(', '))+', made by '+CI[c][1]+'.',CI[c][0])}renderEls()}
+function flash(b,col,size,dur,kind){fx.push({x:b.x,y:b.y,z:b.z,c:hex(col),s:size,d:dur,t:0,k:kind})}
+function shock(b,v,max,str){shocks.push({x:b.x,y:b.y,z:b.z,r:visR(b),v,max,str,sec:new Float32Array(24),src:name(b)})}
+function eject(b,mass,rec,sp,min,max){const n=Math.max(min||0,Math.min(max||700,Math.round(mass/PM)));for(let j=0;j<n;j++){const i=freeSlot();if(i<0)break;const a=Math.random()*2-1,c=Math.random()*2-1,e=Math.random()*2-1,l=Math.hypot(a,c,e)||1,v=sp*(.55+.45*Math.random())/l,r=visR(b)*.8*Math.random();spawn(i,b.x+a*r,b.y+c*r*.5,b.z+e*r,a*v+b.vx,c*v*.45+b.vy,e*v+b.vz,pick(rec))}}
+function compRec(b){const w={};let t=0;for(const e in b.comp){w[e]=b.comp[e];t+=b.comp[e]}return t?RC(w):REC.prim}
+function ignite(b){b.kind='star';b.ph='grow';b.age=0;b.t=0;flash(b,cls(b.mass)[2],14,1.2,3);shock(b,14,30,1);log(name(b)+' ignited! Its core passed 10 million K and hydrogen began fusing into helium.',cls(b.mass)[2]);mile('ignite')}
+const has=(D,s)=>s.some(x=>D[EI[x]]>0);
+function formPlanets(b,quiet){const D=b.disk;let gas=(D[0]||0)+(D[1]||0),met=0;for(const e in D)if(e>1)met+=D[e];
+ if(met===0){if(gas>0&&!quiet)log('No heavy elements around '+name(b)+', so its dust disk fell into the star. Planets need elements made by earlier stars.','#8d93b8');b.mass+=gas*PM;b.disk={};return}
+ const n=Math.max(1,Math.min(7,Math.round(met/2.5))),L=lum(b.mass),hz=Math.sqrt(L),fgk='FGK'.includes(cls(b.mass)[1]);let made=0,hzUsed=false;
+ const rock=has(D,['Si','Mg','Fe','Al','Ni']),lifeOK=rock&&has(D,['C'])&&has(D,['O']),wet=has(D,['O']);
+ const top=Object.entries(D).filter(([e])=>e>1).sort((a,c)=>c[1]-a[1]).slice(0,3).map(([e])=>EL[e].s).join(', ');
+ for(let i=0;i<n;i++){let au=.35*Math.pow(1.75,i)*Math.sqrt(b.mass)*(.85+Math.random()*.3);const snow=2.7*hz;let type;
+  if(fgk&&rock&&!hzUsed&&au<snow&&Math.random()<.55){au=hz*(1+Math.random()*.25);hzUsed=true}
+  if(au>snow&&gas>=12&&Math.random()<.75){type='Gas giant';gas-=Math.floor(gas*.4)}else if(au>snow&&has(D,['O','C']))type='Ice giant';else if(rock)type='Rocky planet';else if(has(D,['C']))type='Carbon world';else type='Ice dwarf';
+  if(Math.random()<(type==='Gas giant'?.28:.15)){if(!quiet)log('A young '+type.toLowerCase()+' migrated inward and was swallowed by '+name(b)+'.','#ff9a5a');continue}
+  const hab=type==='Rocky planet'&&fgk&&lifeOK&&au>=.9*hz&&au<=1.45*hz;
+  const code=type==='Gas giant'?2:type==='Ice giant'?3:type==='Carbon world'?4:type==='Ice dwarf'?5:hab?1:au<.75*hz?6:au>1.6*hz?7:0;
+  b.planets.push({n:b.id+'bcdefgh'[made],type,au,r:visR(b)+2+made*2.2+(code===2?1:0),ph:Math.random()*6.28,hab,mix:top,code,R:code===2?.3:code===3?.18:code===5?.045:.07,seed:Math.random(),water:hab?.35+Math.random()*.35:wet&&code===7?.2:0,life:0});made++;
+  if(!quiet){if(code===0||code===1||code>=6)mile('rocky');if(hab)log('Planet '+b.id+'bcdefgh'[made-1]+' formed in the habitable zone of '+name(b)+' with carbon, oxygen and rock. Liquid oceans are possible.','#40ffd0')}}
+ if(made&&!quiet){mile('planet');log(name(b)+' formed '+made+' planet'+(made>1?'s':'')+' from '+top+'. Double-click one to fly to it.','#e0b070')}
+ b.mass+=gas*PM;b.disk={}}
+function endMS(b){const m=b.mass;
+ if(m<.5){toWD(b,Math.max(.2,m*.9));log(name(b)+' quietly faded into a helium white dwarf.','#e8f4ff');return}
+ b.ph='giant';b.t=0;b.gf=0;log(m<8?name(b)+' ran out of core hydrogen and swelled into a red giant, fusing helium into carbon and oxygen.':name(b)+' became a red supergiant, fusing ever heavier shells all the way to iron.','#ff7a50');mile('giant')}
+function toWD(b,m){b.kind='wd';b.mass=m;b.ph='';b.planets=b.planets.filter(p=>p.r>visR(b)+1.5)}
+function endGiant(b){const m=b.mass;
+ if(m<8){const wm=Math.min(1.3,.52+.08*m);eject(b,m-wm,REC.pn,9,60);eject(b,0,REC.tc,9,3);flash(b,'#60e0d0',30,3,3);shock(b,8,18,.6);log(name(b)+' shed its outer layers as a planetary nebula, seeding carbon, nitrogen and slow-process metals like strontium and barium.','#60e0d0');toWD(b,wm);return}
+ const bh=m>=25,rem=bh?Math.max(3,m*.3):1.4;eject(b,m-rem,REC.sn,36,180,800);flash(b,'#ffffff',60,2.5,3);flash(b,'#ffd890',26,1.2,0);shock(b,32,60,2);
+ if(b.planets.length)log('The blast vaporised '+b.planets.length+' planet'+(b.planets.length>1?'s':'')+'.','#ff9a5a');b.planets=[];
+ log('SUPERNOVA! '+name(b)+' collapsed and exploded, scattering oxygen, silicon, iron and more.','#ffd890');mile('sn');
+ b.kind=bh?'bh':'ns';b.mass=rem;b.ph='';if(bh){mile('bh');log('Its core collapsed into a black hole of '+rem.toFixed(1)+' M☉.','#ff8a30')}else log('Its core survives as a neutron star.','#9cc8ff')}
+function typeIa(b,why){eject(b,b.mass,REC.ia,40,220);flash(b,'#ffffff',55,2.5,3);flash(b,'#fff0a0',22,1,0);shock(b,30,55,2);log('TYPE Ia SUPERNOVA! '+why+' White dwarf #'+b.id+' passed 1.4 M☉ and detonated, forging iron, nickel and cobalt.','#ffe070');mile('sn');b.dead=1}
+function kilonova(a,b){const m=a.mass+b.mass;eject(a,.1,REC.kn,44,300);flash(a,'#ffc830',50,3,3);flash(a,'#fff4c0',20,1.2,0);shock(a,30,50,2);log('KILONOVA! Neutron stars collided and the rapid-neutron process forged gold, platinum, uranium and the rare earths.','#ffc830');mile('collide');Object.assign(a,{kind:'bh',mass:m*.95,ph:''});b.dead=1;mile('bh')}
+function merge(a,b){const vm=a.mass+b.mass||1;a.vx=(a.vx*a.mass+b.vx*b.mass)/vm;a.vz=(a.vz*a.mass+b.vz*b.mass)/vm;a.vy=(a.vy*a.mass+b.vy*b.mass)/vm;a.mass+=b.mass;a.boost=Math.max(a.boost,b.boost);for(const e in b.comp)a.comp[e]=(a.comp[e]||0)+b.comp[e];b.dead=1}
+function collide(a,b){
+ if(a.mass<b.mass&&b.kind!=='cloud')[a,b]=[b,a];
+ const K=a.kind,Q=b.kind;
+ if(K==='cloud'&&Q==='cloud'){merge(a,b);return}
+ if(Q==='cloud'){merge(a,b);return}
+ if(K==='cloud'){merge(b,a);return}
+ if((K==='ns'||K==='bh')&&(Q==='ns'||Q==='bh')&&(K==='ns'||Q==='ns')){kilonova(a,b);return}
+ if(K==='bh'&&Q==='bh'){merge(a,b);flash(a,'#c080ff',40,2,3);log('Two black holes merged, sending gravitational waves rippling through the galaxy.','#c080ff');return}
+ if(K==='bh'){const m=b.mass;eject(a,m*.3,compRec(b),24,40,300);flash(a,'#ff9040',24,1.5,3);log(name(a)+' tore apart '+name(b)+'. Part of it flared out, the rest fell in.','#ff9040');a.mass+=m*.7;b.dead=1;return}
+ if(K==='wd'&&Q==='wd'){merge(a,b);if(a.mass>1.4)typeIa(a,'Two white dwarfs merged.');return}
+ if(K==='wd'||Q==='wd'){const w=K==='wd'?a:b,s=K==='wd'?b:a;if(s.mass>w.mass*1.5){merge(s,w);log(name(s)+' engulfed a white dwarf.','#e8f4ff');return}w.mass+=s.mass;s.dead=1;if(w.mass>1.4)typeIa(w,'It swallowed a companion star.');return}
+ if(K==='ns'||Q==='ns'){const n=K==='ns'?a:b,s=K==='ns'?b:a;n.mass+=s.mass*.5;eject(n,s.mass*.5,compRec(s),20,30,300);s.dead=1;flash(n,'#9cc8ff',20,1.2,3);log('Neutron star #'+n.id+' shredded '+name(s)+'.','#9cc8ff');if(n.mass>2.3){n.kind='bh';log('Overfed, it collapsed into a black hole.','#ff8a30');mile('bh')}return}
+ const tot=a.mass+b.mass;eject(a,tot*.05,REC.mg,16,30,200);flash(a,'#ffffff',28,1.5,3);shock(a,18,36,1.2);
+ const lost=b.planets.length;merge(a,b);a.mass=tot*.95;if(a.kind!=='star'&&a.mass>=.08){a.kind='proto';a.tc=Math.max(a.tc,9)}
+ if(a.kind==='star'){a.age*=.5;a.life=life(a.mass);if(a.ph==='giant')a.ph='main'}
+ log('STELLAR COLLISION! Two stars merged into a '+a.mass.toFixed(2)+' M☉ '+(a.kind==='star'?cls(a.mass)[1]+'-type star':'body')+(a.mass>=8?'. It is massive enough to go supernova.':'.')+(lost?' '+lost+' planet'+(lost>1?'s were':' was')+' lost.':''),'#ffffff');mile('collide')}
+const BG=new Float32Array(256),BX=new Float32Array(256),BY=new Float32Array(256),BZ=new Float32Array(256),BP=new Float32Array(256),BC=new Float32Array(256),BD=new Float32Array(256),BL=new Float32Array(256),BM=new Uint8Array(256);let BR=[];
+function bodyStep(b,dt){b.t+=dt;const idle=T-b.lastAcc;
+ if(b.kind==='cloud'){b.pull=b.mass+b.boost;b.mode=1;b.cap=visR(b);if(b.mass>=.06){b.kind='proto';b.tc=0;b.target=sampleIMF(b.dens);log('Cloud #'+b.id+' collapsed into a protostar. Its core is heating up.','#ff7a40')}
+  else if(idle>120){b.dead=1;eject(b,b.mass,REC.prim,2,0);log('Cloud #'+b.id+' found too little gas and dispersed.','#8d93b8')}}
+ else if(b.kind==='proto'){b.boost*=Math.exp(-dt/10);b.pull=b.mass+b.boost;b.mode=1;b.cap=1.2+1.6*Math.cbrt(b.mass+b.boost);b.tc+=dt*.4*Math.sqrt(b.mass/.3);if(b.mass<.08)b.tc=Math.min(b.tc,8);if(b.tc>=10)ignite(b);else if(idle>60&&b.mass<.08){b.kind='bd';log('Protostar #'+b.id+' stayed under 0.08 M☉ and never reached fusion. It is now a brown dwarf.','#a04a30')}}
+ else if(b.kind==='star'){b.age+=dt*evo;b.boost*=Math.exp(-dt/10);
+  if(b.ph==='grow'){b.pull=b.mass+b.boost;b.mode=1;b.cap=1.2+1.6*Math.cbrt(b.mass);if(b.mass>=b.target||idle>20){b.ph='disk';b.t=0;b.life=life(b.mass)}}
+  else if(b.ph==='disk'){b.pull=b.mass;b.mode=2;b.cap=visR(b)*.8;b.dr=visR(b)*3+8;if(b.t>25){formPlanets(b);b.ph='wind';b.t=0}}
+  else if(b.ph==='wind'){b.pull=b.mass*.2;b.mode=3;b.dr=visR(b)*2+10;if(b.t>12){b.ph='main';b.life=life(b.mass)}}
+  else if(b.ph==='main'){b.pull=b.mass*.12;b.mode=0;if(b.age>b.life)endMS(b)}
+  else if(b.ph==='giant'){b.pull=b.mass*.12;b.mode=0;const D=b.mass>=8?(b.mass>=25?25:40):120;b.gf=Math.min(1,b.t/(D*.6));const vr=visR(b),before=b.planets.length;b.planets=b.planets.filter(p=>p.r>vr+.4);if(b.planets.length<before)log('A planet of '+name(b)+' was engulfed by its swelling star.','#ff7a50');if(b.t>D)endGiant(b)}}
+ else if(b.kind==='wd'){b.pull=b.mass*.15;b.mode=1;b.cap=.8;if(b.mass>1.4)typeIa(b,'Accreting gas tipped it over.')}
+ else if(b.kind==='ns'){b.pull=b.mass*.3;b.mode=1;b.cap=.8;if(b.mass>2.3){b.kind='bh';mile('bh');log(name(b)+' collapsed under its own weight.','#ff8a30')}}
+ else if(b.kind==='bh'){b.pull=b.mass*.6;b.mode=1;b.cap=1+.3*Math.cbrt(b.mass)}
+ else{b.pull=b.mass*.3;b.mode=0}
+ if(b.kind==='star'&&b.ph!=='giant')for(const p of b.planets)if(p.hab){p.life+=dt*evo;if(p.code===1&&p.life>600){p.code=8;log('Life has appeared on planet '+p.n+'. Its continents are turning green.','#60ff90')}if(p.code===8&&p.life>2400){p.code=9;civ(p)}}
+ b.lum=b.kind==='star'?20*Math.pow(Math.min(lum(b.mass)*(b.ph==='giant'?3:1),1000),.3):b.kind==='proto'?b.tc*.3:b.kind==='wd'?2:b.kind==='bh'?1.5:0}
+function civ(p){log('A civilisation on planet '+p.n+' built particle accelerators and made elements nature never could, from americium to oganesson.','#ff60d0');for(let i=0;i<NE;i++)if(EL[i].cat==='s')discover(i);mile('civ')}
+function stepL(dt){T+=dt;
+ for(const b of bodies)if(!b.dead)bodyStep(b,dt);bodies=bodies.filter(b=>!b.dead);
+ lgrid+=dt;if(lgrid>.2){lgrid=0;LG.build(px,pz,alive,N)}
+ lcol+=dt;if(lcol>1.5){lcol=0;const d=LG.densest();if(d&&d.c>=55&&bodies.filter(b=>b.kind==='cloud'||b.kind==='proto').length<10&&!bodies.some(b=>Math.hypot(b.x-d.x,b.z-d.z)<12)){const c=mk({kind:'cloud',x:d.x,y:0,z:d.z,boost:.25,dens:1+Math.random()});log('Gas pulled itself into a dense knot: cloud #'+c.id+' is collapsing on its own.','#8fa8ff')}}
+ for(let i=0;i<bodies.length;i++){const a=bodies[i];for(let j=i+1;j<bodies.length;j++){const b=bodies[j];if(a.dead||b.dead)continue;const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,r2=dx*dx+dy*dy+dz*dz,r=Math.sqrt(r2);
+  const ca=a.kind==='cloud'?visR(a)*.6:visR(a),cb=b.kind==='cloud'?visR(b)*.6:visR(b);if(r<(ca+cb)*.85){collide(a,b);continue}
+  const f=60/(r2+16)/r,ma=gm(a.mass),mb=gm(b.mass);a.vx+=dx*f*mb*dt;a.vy+=dy*f*mb*dt;a.vz+=dz*f*mb*dt;b.vx-=dx*f*ma*dt;b.vy-=dy*f*ma*dt;b.vz-=dz*f*ma*dt}}
+ bodies=bodies.filter(b=>!b.dead);
+ const nb=Math.min(256,bodies.length);BR=bodies.slice(0,nb);
+ for(let j=0;j<nb;j++){const b=BR[j],d=Math.exp(-.04*dt),k=LG.idx(b.x,b.z);if(k>=0){b.vx+=LG.fx[k]*dt*.5;b.vz+=LG.fz[k]*dt*.5}b.vx*=d;b.vy*=d;b.vz*=d;b.vy-=b.y*.02*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;BX[j]=b.x;BY[j]=b.y;BZ[j]=b.z;BP[j]=GL*gm(b.pull);BG[j]=(30+14*Math.cbrt(b.pull))**2;BC[j]=b.cap*b.cap;BD[j]=(b.dr||0)**2;BL[j]=b.lum;BM[j]=b.mode}
+ const damp=Math.exp(-.6*dt),jt=.25*dt;
+ for(let i=0;i<N;i++){if(!alive[i])continue;let x=px[i],y=py[i],z=pz[i],ax=0,ay=-y*.15,az=0,h=0,gone=0;const k=LG.idx(x,z);if(k>=0){ax+=LG.fx[k];az+=LG.fz[k]}
+  for(let j=0;j<nb;j++){const dx=BX[j]-x,dy=BY[j]-y,dz=BZ[j]-z,r2=dx*dx+dy*dy+dz*dz,m=BM[j];
+   if(m===1&&r2<BC[j]){const b=BR[j];alive[i]=0;b.mass+=PM;b.comp[pe[i]]=(b.comp[pe[i]]||0)+1;b.lastAcc=T;gone=1;break}
+   if(m===2&&r2<BD[j]){const b=BR[j];alive[i]=0;b.disk[pe[i]]=(b.disk[pe[i]]||0)+1;gone=1;break}
+   h+=BL[j]/(r2+1);if(r2>BG[j])continue;
+   const q=r2+EPS2,f=BP[j]/(q*Math.sqrt(q))*(1-r2/BG[j]);ax+=dx*f;ay+=dy*f;az+=dz*f;ax-=dz*f*.35;az+=dx*f*.35;
+   if(m===3&&r2<BD[j]){const r=Math.sqrt(r2)+.1;ax-=dx/r*30;ay-=dy/r*30;az-=dz/r*30}}
+  if(gone)continue;const a2=ax*ax+ay*ay+az*az;if(a2>6400){const s=80/Math.sqrt(a2);ax*=s;ay*=s;az*=s}
+  let u=(vx[i]+ax*dt)*damp+(Math.random()-.5)*jt,v=(vy[i]+ay*dt)*damp+(Math.random()-.5)*jt,w=(vz[i]+az*dt)*damp+(Math.random()-.5)*jt;
+  x+=u*dt;y+=v*dt;z+=w*dt;if(x*x+z*z>48400){u*=-.5;w*=-.5}px[i]=x;py[i]=y;pz[i]=z;vx[i]=u;vy[i]=v;vz[i]=w;heat[i]=h>1.3?1.3:h}
+ for(const s of shocks){const r0=s.r;s.r+=s.v*dt;const vmin=s.v*.55;for(let i=0;i<N;i++){if(!alive[i])continue;const dx=px[i]-s.x,dy=py[i]-s.y,dz=pz[i]-s.z,d=Math.hypot(dx,dy,dz);if(d<r0-1||d>s.r+1||d<.5)continue;const vr=(vx[i]*dx+vy[i]*dy+vz[i]*dz)/d;if(vr<vmin){const a=(vmin-vr)/d*s.str;vx[i]+=dx*a;vy[i]+=dy*a*.4;vz[i]+=dz*a}const sc=Math.floor((Math.atan2(dz,dx)+Math.PI)/6.2832*8)%8;s.sec[sc*3]++;s.sec[sc*3+1]+=dx/d;s.sec[sc*3+2]+=dz/d}
+  if(s.r>s.max){s.done=1;let made=0;for(let q=0;q<8&&made<2;q++){if(s.sec[q*3]<26)continue;const l=Math.hypot(s.sec[q*3+1],s.sec[q*3+2])||1,x=s.x+s.sec[q*3+1]/l*s.max*.8,z=s.z+s.sec[q*3+2]/l*s.max*.8;if(x*x+z*z<150*150&&!bodies.some(b=>Math.hypot(b.x-x,b.z-z)<10)){const c=mk({kind:'cloud',x,y:s.y,z,boost:.35,dens:1.3});made++;log('The shockwave from '+s.src+' squeezed nearby gas: cloud #'+c.id+' is collapsing into a new star.','#a0b8ff');mile('trigger')}}}}
+ shocks=shocks.filter(s=>!s.done);
+ for(const f of fx)f.t+=dt;fx=fx.filter(f=>f.t<f.d);
+ inflow+=dt;if(inflow>.5&&G&&G.gas>2){inflow=0;const Z=Math.min(1,G.age/300),rec=Z>.02?mixRec(Z,G.age):REC.prim;for(let n=0;n<5;n++){const i=freeSlot();if(i<0)break;const a=Math.random()*6.283,r=128+Math.random()*12;spawn(i,Math.cos(a)*r,(Math.random()-.5)*6,Math.sin(a)*r,0,0,0,pick(rec))}}}
+// ================= rendering =================
+const VS=`#version 300 es
+in vec3 p;in vec4 c;in float s;in float k;uniform mat4 vp;uniform float sc,mx;out vec4 vc;flat out int vk;
+void main(){gl_Position=vp*vec4(p,1.);vk=int(k+.5);vc=c;float ps=s*sc/max(gl_Position.w,1e-6);gl_PointSize=vk==4?clamp(ps,1.,8.):vk==5?clamp(ps,1.5,mx):clamp(ps,2.,mx);}`;
+const FS=`#version 300 es
+precision highp float;in vec4 vc;flat in int vk;out vec4 o;uniform float uT;
+float q(float x,float n){return floor(clamp(x,0.,1.)*n)/n;}
+float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec3 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p*=2.03;a*=.5;}return s;}
+void main(){vec2 u=gl_PointCoord*2.-1.;float d=length(u);vec3 c=vc.rgb;float a=vc.a;
+if(vk==4){o=vec4(c*a,0.);return;}
+if(d>1.)discard;
+if(vk==5){vec3 n=vec3(u.x,-u.y,sqrt(1.-d*d));int ty=int(c.r*10.+.5);float sd=c.g*97.,wat=c.b,an=uT*.12+sd,ca=cos(an),sa=sin(an);vec3 p=vec3(n.x*ca+n.z*sa,n.y,-n.x*sa+n.z*ca);
+ float h=fbm(p*2.2+sd),lat=abs(p.y),sea=wat*.5+.25;vec3 col;
+ if(ty==2){float b=sin(p.y*14.+fbm(p*3.+sd)*3.);col=mix(vec3(.85,.62,.4),vec3(.97,.89,.72),b*.5+.5);if(fbm(p*6.+sd)>.7)col=vec3(.8,.38,.22);}
+ else if(ty==3){float b=sin(p.y*9.+fbm(p*2.+sd)*2.);col=mix(vec3(.3,.6,.85),vec3(.55,.85,.95),b*.5+.5);}
+ else if(ty==1||ty==8||ty==9){if(h<sea)col=mix(vec3(.04,.14,.4),vec3(.1,.35,.65),h/sea);else{float t=fbm(p*5.+sd);col=ty>=8?mix(vec3(.16,.48,.16),vec3(.5,.42,.24),t):mix(vec3(.45,.35,.25),vec3(.62,.56,.42),t);}
+  if(lat>.8-.3*fbm(p*4.+sd*3.))col=vec3(.92,.95,1.);if(fbm(p*3.+vec3(uT*.04)+sd*2.)>.6)col=mix(col,vec3(1.),.85);}
+ else if(ty==6){col=mix(vec3(.15,.07,.05),vec3(.32,.13,.08),h);if(abs(fbm(p*4.+sd)-.5)<.035)col=vec3(1.,.5,.1);}
+ else if(ty==4){col=mix(vec3(.1,.1,.11),vec3(.3,.27,.24),h);}
+ else if(ty==5||ty==7){col=mix(vec3(.72,.8,.9),vec3(.95,.97,1.),h);if(ty==7&&h<.42)col=vec3(.5,.55,.64);}
+ else{col=mix(vec3(.4,.32,.26),vec3(.72,.62,.5),h);if(vn(p*9.+sd)>.78)col*=.6;}
+ float li=clamp(dot(n,normalize(vec3(-.55,.35,.75))),0.,1.);vec3 lit=col*(li*.95+.05);
+ if(ty==9&&li<.1&&h>sea&&vn(p*38.+sd)>.72)lit=vec3(1.,.8,.35);
+ if(ty==1||ty>=8)lit+=vec3(.1,.25,.6)*smoothstep(.85,1.,d)*li;
+ o=vec4(floor(lit*10.)/10.*a,a);return;}
+if(vk==0){if(d<.3){o=vec4(mix(c,vec3(1.),.5)*a,a);return;}float g=q(pow(1.-(d-.3)/.7,2.4),5.);o=vec4(c*g*a*.85,0.);return;}
+if(vk==1){if(d<.26){o=vec4(0.,0.,0.,a);return;}if(d<.36){o=vec4(vec3(1.,.6,.25)*a,a);return;}float g=q(pow(1.-(d-.36)/.64,2.),4.)*.55*a;o=vec4(vec3(1.,.45,.15)*g,0.);return;}
+if(vk==2){float g=q(pow(1.-d,1.6),4.)*a;o=vec4(c*g,0.);return;}
+float g=abs(d-.86)<.1?a:0.;o=vec4(c*g,0.);}`;
+function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);return o}
+const prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);gl.useProgram(prog);
+const uVP=gl.getUniformLocation(prog,'vp'),uSC=gl.getUniformLocation(prog,'sc'),uMX=gl.getUniformLocation(prog,'mx'),uT=gl.getUniformLocation(prog,'uT');
+gl.uniform1f(uMX,Math.min(1024,gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1]));
+function mkBuf(n){const vao=gl.createVertexArray();gl.bindVertexArray(vao);const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);const data=new Float32Array(n*9);gl.bufferData(gl.ARRAY_BUFFER,data.byteLength,gl.DYNAMIC_DRAW);
+ [['p',3,0],['c',4,12],['s',1,28],['k',1,32]].forEach(([nm,sz,off])=>{const l=gl.getAttribLocation(prog,nm);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,sz,gl.FLOAT,false,36,off)});return{vao,buf,data,n}}
+const UB=mkBuf(NC+NC/6+MAXH*1600+64),DB=mkBuf(N),SB=mkBuf(6000);
+gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.disable(gl.DEPTH_TEST);
+let PX=3,W=0,H=0,VP=new Float32Array(16),eye=[0,0,0],basis=null;const FOV=55*Math.PI/180;
+const cam={yaw:.6,pitch:.75,dist:950,F:[0,0,0],goal:{t:'pt',p:[0,0,0]},gd:null,auto:true};
+function resize(){W=Math.max(1,Math.floor(innerWidth/PX));H=Math.max(1,Math.floor(innerHeight/PX));cv.width=W;cv.height=H}
+addEventListener('resize',resize);resize();
+function camera(){const cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch),D=cam.dist;eye=[Math.sin(cam.yaw)*cp*D,sp*D,Math.cos(cam.yaw)*cp*D];
+ const f=norm([-eye[0],-eye[1],-eye[2]]),r=norm(cross(f,[0,1,0])),u=cross(r,f);basis={f,r,u};
+ const V=[r[0],u[0],-f[0],0,r[1],u[1],-f[1],0,r[2],u[2],-f[2],0,-dot(r,eye),-dot(u,eye),dot(f,eye),1];
+ const t=1/Math.tan(FOV/2),asp=W/H,n=D*.002,fa=D*30+9000,P=[t/asp,0,0,0,0,t,0,0,0,0,(fa+n)/(n-fa),-1,0,0,2*fa*n/(n-fa),0];
+ for(let c=0;c<4;c++)for(let r2=0;r2<4;r2++){let s=0;for(let k=0;k<4;k++)s+=P[k*4+r2]*V[c*4+k];VP[c*4+r2]=s}}
+function proj(p){const x=p[0]-cam.F[0],y=p[1]-cam.F[1],z=p[2]-cam.F[2],w=VP[3]*x+VP[7]*y+VP[11]*z+VP[15];if(w<=0)return null;return[((VP[0]*x+VP[4]*y+VP[8]*z+VP[12])/w*.5+.5)*innerWidth,(1-((VP[1]*x+VP[5]*y+VP[9]*z+VP[13])/w*.5+.5))*innerHeight,w]}
+const pxPerU=w=>innerHeight/(2*Math.tan(FOV/2))/w;
+function ray(cx,cy){const t=Math.tan(FOV/2),nx=(cx/innerWidth*2-1)*t*innerWidth/innerHeight,ny=(1-cy/innerHeight*2)*t,{f,r,u}=basis;return norm([f[0]+r[0]*nx+u[0]*ny,f[1]+r[1]*nx+u[1]*ny,f[2]+r[2]*nx+u[2]*ny])}
+function rayPlane(cx,cy,P0,n){const d=ray(cx,cy),o=[cam.F[0]+eye[0],cam.F[1]+eye[1],cam.F[2]+eye[2]],dn=dot(d,n);let s=Math.abs(dn)>1e-3?dot([P0[0]-o[0],P0[1]-o[1],P0[2]-o[2]],n)/dn:-1;if(!(s>0)||s>cam.dist*3)s=cam.dist;return[o[0]+d[0]*s,o[1]+d[1]*s,o[2]+d[2]*s]}
+const fadeL=()=>G?Math.max(0,Math.min(1,(300-cam.dist)/130)):0;
+function bodyCol(b){const pulse=.85+.15*Math.sin(T*3+b.id);switch(b.kind){case'cloud':return[.25,.33,.66,.55*pulse];case'proto':{const k=Math.min(1,b.tc/10);return[.5+.5*k,.12+.45*k,.06+.2*k,1]}
+ case'star':{let c=hex(cls(b.mass)[2]);if(b.ph==='giant'){const g=b.gf;c=[c[0]+(1-c[0])*g,c[1]*(1-.55*g),c[2]*(1-.75*g)]}return[...c,1]}
+ case'wd':return[.9,.95,1,1];case'ns':return[.6,.78,1,.6+.4*Math.abs(Math.sin(T*9+b.id))];case'bh':return[1,1,1,1];default:return[.55,.22,.12,1]}}
+const planetPos=(b,p)=>{const a=p.ph+T*3/Math.pow(p.r,1.5);return[b.x+Math.cos(a)*p.r,b.y,b.z+Math.sin(a)*p.r]};
+const PCOL=[[.75,.55,.42],[.3,.6,1],[1,.78,.45],[.45,.8,1],[.45,.45,.48],[.85,.9,1],[1,.45,.2],[.7,.75,.85],[.35,1,.55],[.4,1,.7]];
+function render(){camera();gl.viewport(0,0,W,H);gl.clearColor(.02,.016,.045,1);gl.clear(gl.COLOR_BUFFER_BIT);
+ gl.uniformMatrix4fv(uVP,false,VP);gl.uniform1f(uSC,H/(2*Math.tan(FOV/2)));gl.uniform1f(uT,performance.now()/1000);
+ const F=cam.F,fl=fadeL();let n=0;const d=UB.data,cap=UB.n-1;
+ const w=(D,i,x,y,z,r,g,b,a,s,k)=>{const o=i*9;D[o]=x;D[o+1]=y;D[o+2]=z;D[o+3]=r;D[o+4]=g;D[o+5]=b;D[o+6]=a;D[o+7]=s;D[o+8]=k};
+ for(let i=0;i<NC;i++){if(!ual[i])continue;const x=ux[i]-F[0],y=uy[i]-F[1],z=uz[i]-F[2];w(d,n++,x,y,z,.24,.32,.62,1,1.6,4);if(i%6===0)w(d,n++,x,y,z,.2,.27,.6,.07,46,2)}
+ for(const h of halos){if(!h.lit)continue;if(!h.pts)genPts(h);const af=h===G?1-.7*fl:1,P=h.pts,C=h.pc,ox=h.x-F[0],oy=h.y-F[1],oz=h.z-F[2];
+  for(let i=0;i<h.pn&&n<cap;i++)w(d,n++,ox+P[i*3],oy+P[i*3+1],oz+P[i*3+2],C[i*3],C[i*3+1],C[i*3+2],af,.55,4)}
+ gl.bindVertexArray(UB.vao);gl.bindBuffer(gl.ARRAY_BUFFER,UB.buf);gl.bufferSubData(gl.ARRAY_BUFFER,0,d,0,n*9);gl.drawArrays(gl.POINTS,0,n);
+ const S=[],put=(p,c,s,k)=>S.push([p[0]-F[0],p[1]-F[1],p[2]-F[2],c,s,k]);
+ for(const h of halos){const p=[h.x,h.y,h.z];if(!h.lit)put(p,[.3,.38,.85,.5+.15*Math.sin(TU*2+h.id)],h.cap*3,2);else put(p,[1,.85,.65,.28*(h===G?1-.8*fl:1)],RG*(h.type==='elliptical'?1.6:1.2),2);if(sel&&sel.o===h)put(p,[.6,.75,1,.9],h.lit?RG*2.3:h.cap*3.5,3)}
+ for(const f of ufx){const k=f.t/f.d;put([f.x,f.y,f.z],[...f.c,1-k],f.k===3?f.s*(.2+k):f.s*(1-k*.5),f.k)}
+ for(const s of ushocks)put([s.x,s.y,s.z],[.7,.8,1,.5*(1-s.r/s.max)],s.r*2,3);
+ if(G&&fl>0){const h=G,sx=[h.e1[0]*SL,h.e1[1]*SL,h.e1[2]*SL],sy=[h.n[0]*SL,h.n[1]*SL,h.n[2]*SL],sz=[h.e2[0]*SL,h.e2[1]*SL,h.e2[2]*SL],ox=h.x-F[0],oy=h.y-F[1],oz=h.z-F[2],D=DB.data;let m=0;
+  for(let i=0;i<N;i++){if(!alive[i])continue;const e=pe[i],c=ECOL[e],hv=e>1,b=((hv?.5:.2)+heat[i]*(hv?.7:.9))*fl,x=px[i],y=py[i],z=pz[i];
+   w(D,m++,ox+sx[0]*x+sy[0]*y+sz[0]*z,oy+sx[1]*x+sy[1]*y+sz[1]*z,oz+sx[2]*x+sy[2]*y+sz[2]*z,c[0]*b,c[1]*b,c[2]*b,1,(hv?1:.6)*SL,4)}
+  gl.bindVertexArray(DB.vao);gl.bindBuffer(gl.ARRAY_BUFFER,DB.buf);gl.bufferSubData(gl.ARRAY_BUFFER,0,D,0,m*9);gl.drawArrays(gl.POINTS,0,m);
+  const L=(x,y,z)=>L2U(h,x,y,z);
+  for(const b of bodies){const c=bodyCol(b),r=visR(b)*SL,p=L(b.x,b.y,b.z);c[3]*=fl;
+   if(b.kind==='cloud')put(p,c,r*3.2,2);else if(b.kind==='bh')put(p,c,r*2/.36*1.6,1);else put(p,c,r*2/.3*(b.kind==='wd'||b.kind==='ns'?.8:1),0);
+   if(sel&&sel.o===b)put(p,[.6,.75,1,.9*fl],Math.max(r*3,6*SL),3);
+   for(const pl of b.planets){const q=planetPos(b,pl),pp=L(q[0],q[1],q[2]);put(pp,[pl.code/10,pl.seed,pl.water,fl],pl.R*2*SL,5);
+    if(sel&&sel.o===pl){for(let s=0;s<32;s++){const t=s/32*6.283;put(L(b.x+Math.cos(t)*pl.r,b.y,b.z+Math.sin(t)*pl.r),[...PCOL[pl.code],.4*fl],.35*SL,4)}put(pp,[.6,.75,1,.9*fl],Math.max(pl.R*3,.6)*SL,3)}}}
+  for(const f of fx){const k=f.t/f.d;put(L(f.x,f.y,f.z),[...f.c,(1-k)*fl],(f.k===3?f.s*(.2+k):f.s*(1-k*.5))*SL,f.k)}
+  for(const s of shocks)put(L(s.x,s.y,s.z),[.65,.75,1,.45*(1-s.r/s.max)*fl],s.r*2*SL,3);
+  if(drag&&drag.fling){const b=drag.fling,p=drag.to;for(let s=0;s<=16;s++){const t=s/16;put(L(b.x+(p[0]-b.x)*t,b.y+(p[1]-b.y)*t,b.z+(p[2]-b.z)*t),[1,.85,.4,1],.6*SL,4)}}}
+ S.sort((a,b)=>(b[0]-eye[0])**2+(b[1]-eye[1])**2+(b[2]-eye[2])**2-((a[0]-eye[0])**2+(a[1]-eye[1])**2+(a[2]-eye[2])**2));
+ const sd=SB.data,m=Math.min(S.length,SB.n);for(let i=0;i<m;i++){const s=S[i];w(sd,i,s[0],s[1],s[2],s[3][0],s[3][1],s[3][2],s[3][3],s[4],s[5])}
+ gl.bindVertexArray(SB.vao);gl.bindBuffer(gl.ARRAY_BUFFER,SB.buf);gl.bufferSubData(gl.ARRAY_BUFFER,0,sd,0,m*9);gl.drawArrays(gl.POINTS,0,m)}
+// ================= camera focus =================
+function goalPos(g){if(g.t==='pt')return g.p;if(g.t==='h')return g.o.dead?null:[g.o.x,g.o.y,g.o.z];
+ if(G!==g.h)return null;if(g.t==='b')return bodies.includes(g.o)?L2U(G,g.o.x,g.o.y,g.o.z):null;
+ if(g.t==='p'){if(!bodies.includes(g.b)||!g.b.planets.includes(g.o))return null;const q=planetPos(g.b,g.o);return L2U(G,q[0],q[1],q[2])}return null}
+function minDist(g){return g.t==='p'?g.o.R*SL*2.3:g.t==='b'?visR(g.o)*SL*1.8:.5}
+function focus(g,dist){cam.goal=g;cam.gd=dist;cam.auto=false}
+function updateCam(rdt){let p=goalPos(cam.goal);if(!p){cam.goal={t:'pt',p:[...cam.F]};p=cam.goal.p}
+ const k=Math.min(1,rdt*5);for(let i=0;i<3;i++)cam.F[i]+=(p[i]-cam.F[i])*k;
+ if(cam.gd!=null){cam.dist*=Math.pow(cam.gd/cam.dist,Math.min(1,rdt*2.5));if(Math.abs(Math.log(cam.gd/cam.dist))<.01)cam.gd=null}
+ cam.dist=Math.max(minDist(cam.goal),Math.min(MAXD,cam.dist));
+ if(G){const d=Math.hypot(cam.F[0]-G.x,cam.F[1]-G.y,cam.F[2]-G.z);if(cam.dist>340||d>RG*3.5)deactivate()}
+ if(!G&&cam.dist<280){let best=null,bd=RG*1.6;for(const h of halos){if(!h.lit)continue;const d=Math.hypot(cam.F[0]-h.x,cam.F[1]-h.y,cam.F[2]-h.z);if(d<bd){bd=d;best=h}}if(best)activate(best)}
+ if(cam.goal.t==='p'&&cam.dist<cam.goal.o.R*SL*10)mile('surface')}
+// ================= UI =================
+function pos(z){if(z===1)return[1,1];if(z===2)return[1,18];const rows=[[3,10,2],[11,18,3],[19,36,4],[37,54,5],[55,86,6],[87,118,7]];
+ for(const[a,b,r]of rows){if(z<a||z>b)continue;const o=z-a;if(r<=3)return o<2?[r,o+1]:[r,o+11];if(r<=5)return[r,o+1];if(o<2)return[r,o+1];if(o<17)return[r+3,o+1];return[r,o-13]}}
+let curEl=-1;
+function renderEls(){let c=0;for(let i=0;i<NE;i++)c+=seen[i];$('elh').textContent=`Elements ${c} / 118`;
+ $('els').innerHTML=EL.map((e,i)=>{const[r,col]=pos(e.z);return`<div class="el${seen[i]?' got':''}${i===curEl?' cur':''}" data-e="${i}" style="grid-row:${r};grid-column:${col};--c:${ECSS[i]}" title="${e.z} ${e.n}${seen[i]?'':' (not made yet)'}"></div>`}).join('')+'<div style="grid-row:8;grid-column:1/19;height:5px"></div>'}
+$('legend').innerHTML=Object.values(CI).map(c=>`<span><i style="background:${c[0]}"></i>${c[2]}</span>`).join('');
+$('els').addEventListener('click',e=>{const t=e.target.closest('[data-e]');if(!t)return;curEl=+t.dataset.e;showEl();renderEls()});
+function showEl(){if(curEl<0)return;const E=EL[curEl];$('elinfo').innerHTML=`<b>${E.s} · ${E.n}</b> (${E.z}). Made by ${CI[E.cat][1]}. ${seen[curEl]?(G?ecount[curEl].toLocaleString()+' grains of gas in this galaxy.':'Discovered.'):'Not made yet.'}`}
+function renderMS(){$('ms').innerHTML=MS.map(m=>`<li class="${done[m[0]]?'ok':''}">${m[1]}</li>`).join('')}
+function hint(){let h='';
+ if(!done.halo)h='You are looking at one small corner of the cosmic web. Click a strand of gas to compress it into a protogalaxy. Scroll out: the universe is bigger than your screen.';
+ else if(!done.galaxy)h='Gas is falling into your protogalaxy. It lights up once enough has gathered. Elsewhere, dense knots will collapse on their own.';
+ else if(!done.ignite)h='Double-click a glowing galaxy to fly into it. Then click its gas to compress a cloud that will become a star.';
+ else if(!done.sn&&!done.carbon)h='Young galaxies hold only hydrogen and helium, so no planets yet. Heavy O and B stars die fast and explode. Hold to compress harder, fling stars together, or visit an older galaxy.';
+ else if(!done.planet)h='Heavy elements are in the gas now. Compress the enriched gas to grow stars that keep planets.';
+ else if(!done.surface)h='Double-click a star, then one of its planets, and scroll in to see its surface.';
+ else if(!done.gold)h='Gold needs two neutron stars to collide. Make supernovae, then fling the neutron stars into each other.';
+ else if(!done.life)h='A habitable world needs a calm F, G or K star and a disk with carbon, oxygen and rock.';
+ else if(!done.civ)h='Give life on a habitable world time. A civilisation can make the last elements in its labs.';
+ $('hint').textContent=h}
+const fmtT=t=>t<=0?'ending now':t>=3600?Math.floor(t/3600)+' h '+Math.floor(t%3600/60)+' min':t>=60?Math.floor(t/60)+' min':Math.ceil(t)+' s';
+const fmtY=y=>y>=1e9?(y/1e9).toFixed(1)+' billion years':(y/1e6).toFixed(0)+' million years';
+const SURF=['Barren rock and craters','Oceans, continents, ice caps and clouds','Banded hydrogen and helium storms','Icy haze over a deep water and methane mantle','Graphite plains and tar','Frozen ice crust','Molten lava seas','Frozen rock and ice','Oceans and green continents: life has appeared','A living world with city lights on its night side'];
+function renderInfo(){const I=$('info');if(!sel){I.hidden=true;return}let h='';
+ if(sel.t==='h'){const g=sel.o;if(g.dead){sel=null;I.hidden=true;return}
+  if(!g.lit)h=`<h3>${hName(g)}</h3><div class="k">A dark-matter well gathering cold gas.</div><div><span class="k">Gas gathered</span> ${Math.floor(g.gas)} / 18</div><div class="bar"><span style="width:${Math.min(100,g.gas/18*100)}%"></span></div>`;
+  else{const Z=Math.min(1,g.age/300);h=`<h3>${hName(g)}</h3><div><span class="k">Stars</span> ~${(g.stars*2).toFixed(0)} billion</div><div><span class="k">Gas left</span> ${Math.round(g.gas/(g.gas+g.stars)*100)}%</div><div><span class="k">Heavy elements</span> ${(Z*2).toFixed(2)}% of its gas</div><div><span class="k">Age</span> ${fmtY(g.age*4e7)}</div>${g===G?'':'<button class="go" data-fly>Fly in</button>'}`}}
+ else if(sel.t==='b'){const b=sel.o;if(!G||!bodies.includes(b)){sel=null;I.hidden=true;return}h=`<h3>${name(b)}</h3><div><span class="k">Mass</span> ${b.mass<.1?b.mass.toFixed(3):b.mass.toFixed(2)} M☉</div>`;
+  if(b.kind==='cloud')h+=`<div class="k">Cold, dark gas. Collapses at 0.06 M☉.</div><div class="bar"><span style="width:${Math.min(100,b.mass/.06*100)}%"></span></div>`;
+  if(b.kind==='proto')h+=`<div><span class="k">Core</span> ${b.tc.toFixed(1)} / 10 million K</div><div class="bar"><span style="width:${Math.min(100,b.tc*10)}%;background:#ff7a40"></span></div>${b.mass<.08?'<div class="k">Below 0.08 M☉ it can never fuse hydrogen.</div>':''}`;
+  if(b.kind==='star'){const c=cls(b.mass),L=lum(b.mass),f=b.ph==='giant'?(b.mass>=8?'He → C, O → Ne, Mg, Si → Fe':'He → C, O'):'H → He';h+=`<div><span class="k">Class</span> ${c[1]} · ${temp(b.mass).toLocaleString()} K</div><div><span class="k">Luminosity</span> ${L<10?L.toFixed(2):Math.round(L).toLocaleString()} L☉</div><div><span class="k">Fusing</span> ${f}</div>`;
+   h+=b.ph==='grow'?`<div class="k">Still accreting gas</div>`:b.ph==='disk'?`<div class="k">Building a planet-forming disk</div>`:b.ph==='wind'?`<div class="k">Stellar wind is clearing its nursery</div>`:'';
+   if(b.life)h+=`<div><span class="k">Life used</span></div><div class="bar"><span style="width:${Math.min(100,b.age/b.life*100)}%;background:${c[2]}"></span></div><div class="k">Time left at 1×: ${fmtT(b.life-b.age)}</div><div class="k">Real lifespan ~${fmtY(1e10*Math.pow(b.mass,-2.5))}. Fate: ${b.mass<.5?'white dwarf':b.mass<8?'red giant, then white dwarf':b.mass<25?'supernova, neutron star':'supernova, black hole'}</div>`}
+  if(b.kind==='wd')h+=`<div class="k">Earth-sized ember of carbon and oxygen. Past 1.4 M☉ it detonates.</div>`;
+  if(b.kind==='ns')h+=`<div class="k">A city-sized ball of neutrons. Collide two to forge gold.</div>`;
+  if(b.kind==='bh')h+=`<div class="k">Swallows gas and anything you fling into it.</div>`;
+  if(b.kind==='bd')h+=`<div class="k">A failed star, warm from contraction only.</div>`;
+  const tot=Object.values(b.comp).reduce((a,c)=>a+c,0);if(tot)h+=`<div><span class="k">Made of</span> ${Object.entries(b.comp).sort((a,c)=>c[1]-a[1]).slice(0,4).map(([e,c])=>`${EL[e].s} ${(c/tot*100).toFixed(c/tot<.01?2:0)}%`).join(' · ')}</div>`;
+  if(b.planets.length)h+=`<div style="margin-top:6px">${b.planets.map(p=>`<div>● ${p.n}: ${p.type}${p.hab?' <b style="color:#40ffd0">habitable</b>':''}</div>`).join('')}</div><div class="k">Double-click a planet to visit it.</div>`;
+  if(cam.goal.o!==b)h+='<button class="go" data-fly>Fly to it</button>'}
+ else{const p=sel.o,b=sel.b;if(!G||!bodies.includes(b)||!b.planets.includes(p)){sel=null;I.hidden=true;return}
+  h=`<h3>Planet ${p.n}</h3><div><span class="k">Type</span> ${p.type}</div><div><span class="k">Surface</span> ${SURF[p.code]}</div><div><span class="k">Orbit</span> ${p.au.toFixed(2)} AU around ${name(b)}</div>${p.water?`<div><span class="k">Water</span> ${Math.round(p.water*100)}% of the surface</div>`:''}<div><span class="k">Built from</span> ${p.mix}</div>${p.hab?'<div style="color:#40ffd0">In the habitable zone</div>':''}${cam.goal.o!==p?'<button class="go" data-fly>Fly to it</button>':''}`;if(p.hab)mile('life')}
+ I.hidden=false;I.innerHTML=h}
+$('info').addEventListener('click',e=>{if(e.target.closest('[data-fly]')&&sel)flyTo(sel)});
+function flyTo(s){if(s.t==='h')focus({t:'h',o:s.o},s.o.lit?RG*3:s.o.cap*8);else if(s.t==='b')focus({t:'b',o:s.o,h:G},Math.max(visR(s.o)*SL*14,2));else focus({t:'p',o:s.o,b:s.b,h:G},s.o.R*SL*7)}
+function viewName(){if(cam.goal.t==='p'&&cam.dist<cam.goal.o.R*SL*30)return'Planet';if(G&&fadeL()>.5)return cam.dist<12?'Star system':'Galaxy';return'Universe'}
+function hud(){ecount.fill(0);if(G)for(let i=0;i<N;i++)if(alive[i])ecount[pe[i]]++;
+ if(decayAt&&TU>decayAt){decayAt=0;for(let i=0;i<NE;i++)if(EL[i].cat==='d'&&EL[i].s!=='Tc')discover(i);log('Uranium and thorium are decaying: radium, radon, polonium and their cousins now exist in trace amounts.','#a8ff60')}
+ flushNew();showEl();const gx=halos.filter(h=>h.lit).length,st=bodies.filter(b=>b.kind==='star').length,pl=bodies.reduce((s,b)=>s+b.planets.length,0);
+ $('view').textContent=viewName();$('stats').textContent=`${gx} galax${gx===1?'y':'ies'}`+(G?` · ${st} star${st===1?'':'s'} · ${pl} planet${pl===1?'':'s'} here`:'');$('clock').textContent='t = '+fmtY(TU*4e7).replace(' years','');renderInfo()}
+// ---------- input ----------
+let drag=null,tool='compress',clickT=null;const ring=$('ring');
+function pickAt(cx,cy){let best=null,bs=1e9;const cand=(o,p,r,t,b)=>{const q=proj(p);if(!q)return;const sr=Math.max(10,r*pxPerU(q[2])),d=Math.hypot(q[0]-cx,q[1]-cy);if(d<sr&&sr<bs){bs=sr;best={t,o,b}}};
+ if(G&&fadeL()>.3)for(const b of bodies){cand(b,L2U(G,b.x,b.y,b.z),visR(b)*SL,'b');for(const p of b.planets){const q=planetPos(b,p);cand(p,L2U(G,q[0],q[1],q[2]),p.R*SL,'p',b)}}
+ if(!best)for(const h of halos)cand(h,[h.x,h.y,h.z],h.lit?RG:h.cap,'h');return best}
+cv.addEventListener('pointerdown',e=>{if(!started)return;cv.setPointerCapture(e.pointerId);let fb=null;if(tool==='fling'&&G&&e.button===0){const p=pickAt(e.clientX,e.clientY);if(p&&p.t==='b')fb=p.o}
+ drag={x:e.clientX,y:e.clientY,t0:performance.now(),moved:false,pan:e.button===2||e.shiftKey,btn:e.button,fling:fb,to:fb?[fb.x,fb.y,fb.z]:null};
+ if(tool==='compress'&&e.button===0&&!e.shiftKey){ring.style.display='block';ring.style.left=e.clientX+'px';ring.style.top=e.clientY+'px'}});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+ if(drag.fling){if(!G){drag=null;return}const u=rayPlane(e.clientX,e.clientY,[G.x,G.y,G.z],G.n),l=U2L(G,u);drag.to=[l[0],drag.fling.y,l[2]];return}
+ if(!drag.moved&&Math.hypot(dx,dy)>6){drag.moved=true;ring.style.display='none'}
+ if(drag.moved){if(drag.pan)pan(-dx,dy);else{cam.yaw-=dx*.006;cam.pitch=Math.max(-1.45,Math.min(1.5,cam.pitch+dy*.006))}cam.auto=false;drag.x=e.clientX;drag.y=e.clientY}});
+function pan(dx,dy){const k=cam.dist*.0016,{r,f}=basis,fw=norm([f[0],0,f[2]]),p=[...cam.F];for(let i=0;i<3;i++)p[i]+=r[i]*dx*k+fw[i]*dy*k;p[0]=Math.max(-UEXT*1.2,Math.min(UEXT*1.2,p[0]));p[2]=Math.max(-UEXT*1.2,Math.min(UEXT*1.2,p[2]));cam.goal={t:'pt',p};cam.F=[...p]}
+cv.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;ring.style.display='none';
+ if(d.fling){const b=d.fling,p=d.to;let a=(p[0]-b.x)*.5,c=(p[2]-b.z)*.5;const l=Math.hypot(a,c);if(l>25){a*=25/l;c*=25/l}if(l>.3){b.vx+=a;b.vz+=c;log('Flung '+name(b)+'.','#ffd890')}sel={t:'b',o:b};return}
+ if(d.moved||d.btn!==0||d.pan)return;const hold=(performance.now()-d.t0)/1000,cx=e.clientX,cy=e.clientY;
+ if(clickT){clearTimeout(clickT);clickT=null;const p=pickAt(cx,cy);if(p){sel=p;flyTo(p)}return}
+ clickT=setTimeout(()=>{clickT=null;click(cx,cy,hold)},240)});
+function click(cx,cy,hold){const hit=pickAt(cx,cy);
+ if(tool==='inspect'||(hit&&hit.t!=='h'&&!(hit.t==='b'&&hit.o.kind==='cloud'))||(tool==='fling'&&hit)){if(hit)sel=hit;renderInfo();return}
+ if(tool!=='compress')return;const dens=1+Math.min(2,hold*1.2);
+ if(G&&fadeL()>.5){const u=rayPlane(cx,cy,[G.x,G.y,G.z],G.n),p=U2L(G,u);if(p[0]*p[0]+p[2]*p[2]>155*155)return;
+  let c=bodies.find(b=>b.kind==='cloud'&&Math.hypot(b.x-p[0],b.z-p[2])<8);
+  if(c){c.boost+=.25*dens;c.dens=Math.max(c.dens,dens)}else{c=mk({kind:'cloud',x:p[0],y:0,z:p[2],boost:.35*dens,dens});log('You compressed the gas'+(dens>2?' hard':'')+'. Cloud #'+c.id+' begins to gather mass.','#6f8fff')}
+  for(let i=0;i<N;i++){if(!alive[i])continue;const dx=c.x-px[i],dy=c.y-py[i],dz=c.z-pz[i],r=Math.hypot(dx,dy,dz);if(r<14&&r>.1){const k=2.5*dens*(1-r/14)/r;vx[i]+=dx*k;vy[i]+=dy*k;vz[i]+=dz*k}}
+  flash(c,'#9fb3ff',10+dens*4,.8,3);sel={t:'b',o:c};return}
+ const u=rayPlane(cx,cy,cam.F,[0,1,0]);let h=halos.find(q=>!q.lit&&Math.hypot(q.x-u[0],q.y-u[1],q.z-u[2])<70);
+ if(h)h.boost+=4*dens;else{if(halos.length>=MAXH){log('The universe is crowded. Wait for galaxies to merge.','#8d93b8');return}h=mkHalo(u[0],u[1],u[2],6*dens);log('You compressed the cosmic web. Protogalaxy #'+h.id+' starts pulling in gas.','#6f8fff')}
+ for(let i=0;i<NC;i++){if(!ual[i])continue;const dx=h.x-ux[i],dy=h.y-uy[i],dz=h.z-uz[i],r=Math.hypot(dx,dy,dz);if(r<160&&r>1){const k=10*dens*(1-r/160)/r;uvx[i]+=dx*k;uvy[i]+=dy*k;uvz[i]+=dz*k}}
+ ufx.push({x:h.x,y:h.y,z:h.z,c:[.6,.7,1],s:60+dens*20,d:.8,t:0,k:3});sel={t:'h',o:h};mile('halo')}
+cv.addEventListener('pointercancel',()=>{drag=null;ring.style.display='none'});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('wheel',e=>{e.preventDefault();cam.gd=null;cam.dist*=Math.exp(e.deltaY*.0015)},{passive:false});
+function setTool(t){tool=t;document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));cv.style.cursor=t==='compress'?'crosshair':t==='fling'?'grab':'pointer'}
+function setSpeed(s){speed=s;document.querySelectorAll('[data-sp]').forEach(b=>b.classList.toggle('on',+b.dataset.sp===s))}
+document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
+document.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>setSpeed(+b.dataset.sp));
+document.querySelectorAll('[data-px]').forEach(b=>b.onclick=()=>{PX=+b.dataset.px;document.querySelectorAll('[data-px]').forEach(x=>x.classList.toggle('on',x===b));resize()});
+const zuni=()=>{cam.goal={t:'pt',p:[...cam.F]};cam.gd=MAXD};
+$('zin').onclick=()=>{cam.gd=cam.dist/2.5};$('zout').onclick=()=>{cam.gd=cam.dist*2.5};$('zuni').onclick=zuni;
+const keys={};let lastSp=1;
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=1;if(k==='1')setTool('compress');if(k==='2')setTool('fling');if(k==='3')setTool('inspect');if(k==='+'||k==='=')cam.gd=cam.dist/2.5;if(k==='-')cam.gd=cam.dist*2.5;if(k==='u')zuni();
+ if(k===' '){e.preventDefault();if(speed){lastSp=speed;setSpeed(0)}else setSpeed(lastSp)}});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=0});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
+$('go').onclick=()=>{$('intro').remove();started=true;hint()};
+// ---------- loop ----------
+renderEls();renderMS();
+let last=performance.now(),hudT=0;
+function frame(now){const rdt=Math.min(.1,(now-last)/1000);last=now;
+ if(cam.auto)cam.yaw+=rdt*.02;if(basis){const kx=(keys.d?1:0)-(keys.a?1:0),ky=(keys.w?1:0)-(keys.s?1:0);if(kx||ky)pan(kx*rdt*500,ky*rdt*500)}
+ updateCam(rdt);const phys=Math.min(speed,4);evo=speed/Math.max(phys,1);const sdt=rdt*phys;if(sdt>0){stepU(Math.min(sdt,.3));if(G){let s=sdt;while(s>1e-4){const h=Math.min(s,.06);stepL(h);s-=h}}}
+ if(drag&&!drag.moved&&!drag.fling&&tool==='compress'){const s=20+Math.min(2,(now-drag.t0)/1000*1.2)*22;ring.style.width=ring.style.height=s+'px'}
+ render();hudT+=rdt;if(hudT>.25){hudT=0;hud()}
+ requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+})();
+</script>
+</body></html>
