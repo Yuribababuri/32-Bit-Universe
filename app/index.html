@@ -245,20 +245,22 @@ function bodyStep(b,dt){b.t+=dt;const idle=T-b.lastAcc;
   if(b.ph==='grow'){b.pull=b.mass+b.boost;b.mode=1;b.cap=1.2+1.6*Math.cbrt(b.mass);if(b.mass>=b.target||idle>20){b.ph='disk';b.t=0;b.life=life(b.mass)}}
   else if(b.ph==='disk'){b.pull=b.mass;b.mode=2;b.cap=visR(b)*.8;b.dr=visR(b)*3+8;if(b.t>25){formPlanets(b);b.ph='wind';b.t=0}}
   else if(b.ph==='wind'){b.pull=b.mass*.2;b.mode=3;b.dr=visR(b)*2+10;if(b.t>12){b.ph='main';b.life=life(b.mass)}}
-  else if(b.ph==='main'){b.pull=b.mass*.12;b.mode=0;if(b.age>b.life)endMS(b)}
-  else if(b.ph==='giant'){b.pull=b.mass*.12;b.mode=0;const D=b.mass>=8?(b.mass>=25?25:40):120;b.gf=Math.min(1,b.t/(D*.6));const vr=visR(b),before=b.planets.length;b.planets=b.planets.filter(p=>p.r>vr+.4);if(b.planets.length<before)log('A planet of '+name(b)+' was engulfed by its swelling star.','#ff7a50');if(b.t>D)endGiant(b)}}
+  else if(b.ph==='main'){b.pull=b.mass*.5;b.mode=1;b.cap=.8+.5*Math.cbrt(b.mass);if(b.mass!==b.lm){const f=b.life?b.age/b.life:0;b.life=life(b.mass);b.age=f*b.life;b.lm=b.mass}if(b.mass>150){directBH(b);return}if(b.mass>=8&&b.inB){b.wt=(b.wt||0)+dt;if(b.wt>25){b.wt=0;shock(b,10,24,.8)}}if(b.age>b.life)endMS(b)}
+  else if(b.ph==='giant'){b.pull=b.mass*.4;b.mode=1;b.cap=.8+.5*Math.cbrt(b.mass);const D=b.mass>=8?(b.mass>=25?25:40):120;b.gf=Math.min(1,b.t/(D*.6));const vr=visR(b),before=b.planets.length;b.planets=b.planets.filter(p=>p.r>vr+.4);if(b.planets.length<before)log('A planet of '+name(b)+' was engulfed by its swelling star.','#ff7a50');if(b.t>D)endGiant(b)}}
  else if(b.kind==='wd'){b.pull=b.mass*.15;b.mode=1;b.cap=.8;if(b.mass>1.4)typeIa(b,'Accreting gas tipped it over.')}
  else if(b.kind==='ns'){b.pull=b.mass*.3;b.mode=1;b.cap=.8;if(b.mass>2.3){b.kind='bh';mile('bh');log(name(b)+' collapsed under its own weight.','#ff8a30')}}
  else if(b.kind==='bh'){b.pull=b.mass*.6;b.mode=1;b.cap=1+.3*Math.cbrt(b.mass)}
  else{b.pull=b.mass*.3;b.mode=0}
  if(b.kind==='star'&&b.ph!=='giant')for(const p of b.planets)if(p.hab){p.life+=dt*evo;if(p.code===1&&p.life>600){p.code=8;log('Life has appeared on planet '+p.n+'. Its continents are turning green.','#60ff90')}if(p.code===8&&p.life>2400){p.code=9;civ(p)}}
  b.lum=b.kind==='star'?20*Math.pow(Math.min(lum(b.mass)*(b.ph==='giant'?3:1),1000),.3):b.kind==='proto'?b.tc*.3:b.kind==='wd'?2:b.kind==='bh'?1.5:0}
+function directBH(b){const m=b.mass,nm=name(b);flash(b,'#ffffff',50,2,3);if(b.inB)shock(b,28,50,2);if(b.planets.length)log('Its '+b.planets.length+' planet'+(b.planets.length>1?'s were':' was')+' swallowed.','#ff9a5a');b.planets=[];b.kind='bh';b.ph='';b.mass=m*.9;log(nm+' grew past 150 M☉ by feeding on gas. Too heavy to hold itself up, it collapsed straight into a black hole.','#ff8a30');mile('bh')}
 function civ(p){log('A civilisation on planet '+p.n+' built particle accelerators and made elements nature never could, from americium to oganesson.','#ff60d0');for(let i=0;i<NE;i++)if(EL[i].cat==='s')discover(i);mile('civ')}
 let galT=0;
 function step(dt){T+=dt;
  for(const b of bodies)if(!b.dead)bodyStep(b,dt);bodies=bodies.filter(b=>!b.dead);
  const O=bub?bub.O:[0,0,0];
  for(const b of bodies){const inB=!!bub&&Math.hypot(b.x-O[0],b.z-O[2])<BRAD+25;if(inB&&!b.wasIn)b.lastAcc=T;b.inB=b.wasIn=inB}
+ for(const b of bodies)if(!b.inB&&(b.kind==='star'&&b.ph!=='disk'&&b.ph!=='wind'||b.kind==='proto'||b.kind==='cloud'||b.kind==='bh'||b.kind==='wd'||b.kind==='ns')){const dm=4e-4*Math.max(.2,gm(b.mass+b.boost))*dens(b.x*SL,b.z*SL)*dt;b.mass+=dm;b.comp[0]=(b.comp[0]||0)+dm/PM*.92;b.comp[1]=(b.comp[1]||0)+dm/PM*.08;b.lastAcc=T}
  galT+=dt;if(galT>3){galT=0;findGalaxies()}
  if(bub){lgrid+=dt;if(lgrid>.2){lgrid=0;LG.build(px,pz,alive,N)}
   lcol+=dt;if(lcol>1.5){lcol=0;const d=LG.densest();if(d&&d.c>=55&&bodies.filter(b=>b.inB&&(b.kind==='cloud'||b.kind==='proto')).length<10&&!bodies.some(b=>Math.hypot(b.x-O[0]-d.x,b.z-O[2]-d.z)<12)){const c=mk({kind:'cloud',x:O[0]+d.x,y:0,z:O[2]+d.z,boost:.25,dens:1+Math.random()});log('Gas pulled itself into a dense knot: cloud #'+c.id+' is collapsing on its own.','#8fa8ff')}}}
