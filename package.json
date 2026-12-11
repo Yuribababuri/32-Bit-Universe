@@ -1,7 +1,7 @@
 {
   "name": "32-bit-universe",
   "productName": "32 Bit Galaxy",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "A 3D pixel-art universe game: compress gas into galaxies, stars and planets, zoom down to their surfaces, and forge all 118 elements.",
   "main": "main.js",
   "author": "Yuri",
