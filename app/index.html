@@ -243,6 +243,8 @@ function visR(b){const m=b.mass;switch(b.kind){case'cloud':return 1.6+2.6*Math.c
 function sampleIMF(d){const mn=.12*Math.pow(d,1.3);return Math.min(90,mn*Math.pow(1-Math.random()*.999,-1/.65))}
 const name=b=>(b.kind==='star'?cls(b.mass)[1]+'-type star ':b.kind==='cloud'?'Cloud ':b.kind==='proto'?'Protostar ':b.kind==='wd'?'White dwarf ':b.kind==='ns'?'Neutron star ':b.kind==='bh'?'Black hole ':'Brown dwarf ')+'#'+b.id;
 const gm=m=>m<3?m:3+Math.log1p(m-3);
+// how easily a body is pushed around: 1 up to 3 M☉, then less and less as the true mass grows
+const inert=b=>b.mass<=3?1:gm(b.mass)/b.mass;
 let bub=null,dview=false;const snaps=new Map();
 // density view colours: thin gas dark blue, average violet, dense gas orange to white
 const dcol=d=>{const t=Math.max(0,Math.min(1,(Math.log2(Math.max(d,.01))+3)/6)),S=[[.05,.1,.45],[.35,.3,.95],[1,.55,.15],[1,1,.9]],u=t*3,k=Math.min(2,Math.floor(u)),f=u-k;return[0,1,2].map(c=>S[k][c]+(S[k+1][c]-S[k][c])*f)};
@@ -371,14 +373,15 @@ function step(dt){T+=dt;fieldsStep(dt);
   lcol+=dt;if(lcol>1.5){lcol=0;const d=LG.densest();if(d&&d.c>=70&&T>90&&bodies.filter(b=>b.inB&&(b.kind==='cloud'||b.kind==='proto')).length<6&&!bodies.some(b=>Math.hypot(b.x-O[0]-d.x,b.z-O[2]-d.z)<20+visR(b)*4+Math.sqrt(b.pull||0)*6)){const c=mk({kind:'cloud',x:O[0]+d.x,y:0,z:O[2]+d.z,boost:.25,dens:1+Math.random()});log('Gas pulled itself into a dense knot: cloud #'+c.id+' is collapsing on its own.','#8fa8ff')}}}
  for(let i=0;i<bodies.length;i++){const a=bodies[i];for(let j=i+1;j<bodies.length;j++){const b=bodies[j];if(a.dead||b.dead)continue;const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,r2=dx*dx+dy*dy+dz*dz;if(r2>4e6)continue;const r=Math.sqrt(r2);
   const ca=a.kind==='cloud'?visR(a)*.6:visR(a),cb=b.kind==='cloud'?visR(b)*.6:visR(b);if(r<(ca+cb)*.6){collide(a,b);continue}
-  const f=60/(r2+16)/r,ma=gm(a.mass),mb=gm(b.mass);a.vx+=dx*f*mb*dt;a.vy+=dy*f*mb*dt;a.vz+=dz*f*mb*dt;b.vx-=dx*f*ma*dt;b.vy-=dy*f*ma*dt;b.vz-=dz*f*ma*dt}}
+  // equal and opposite forces: each body's own inertia (its real mass) decides how far it is moved, so a heavy star barely notices a small one
+  const f=60/(r2+16)/r,ma=gm(a.mass),mb=gm(b.mass),ka=inert(a),kb=inert(b);a.vx+=dx*f*mb*ka*dt;a.vy+=dy*f*mb*ka*dt;a.vz+=dz*f*mb*ka*dt;b.vx-=dx*f*ma*kb*dt;b.vy-=dy*f*ma*kb*dt;b.vz-=dz*f*ma*kb*dt}}
  bodies=bodies.filter(b=>!b.dead);let nb=0;planetsStep(dt);
  // binary pairs: gas falling onto them changes their masses, so ease their orbit back toward a steady circle instead of letting it decay
  for(const a of bodies){if(!a.pair||a.pair<a.id)continue;const b=bodies.find(o=>o.id===a.pair);if(!b||b.kind==='cloud'){a.pair=0;continue}
   const dx=b.x-a.x,dz=b.z-a.z,r=Math.hypot(dx,dz)||1,ux=dx/r,uz=dz/r,rvx=b.vx-a.vx,rvz=b.vz-a.vz,g1=gm(a.mass),g2=gm(b.mass),vc=Math.sqrt(60*(g1+g2)/(r*r+16)*r),vt=-rvx*uz+rvz*ux,sg=vt<0?-1:1,
    tx=-uz*sg*vc,tz=ux*sg*vc,k=Math.min(1,.5*dt),cx=(tx-rvx)*k,cz=(tz-rvz)*k,wa=g2/(g1+g2),wb=g1/(g1+g2);a.vx-=cx*wa;a.vz-=cz*wa;b.vx+=cx*wb;b.vz+=cz*wb}
  for(const b of bodies){const d=1;// no drag: bodies keep their momentum until they hit something
- if(bub&&b.inB){const k=LG.idx(b.x-O[0],b.z-O[2]);if(k>=0){b.vx+=LG.fx[k]*dt*.2;b.vz+=LG.fz[k]*dt*.2}}else{const f=lfAt(b.x*SL,b.z*SL);if(f){const g=f.pull(b.x*SL,b.z*SL);b.vx+=g[0]/SL*dt;b.vz+=g[1]/SL*dt}}b.vx*=d;b.vy*=d;b.vz*=d;b.vy-=b.y*.02*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;
+ if(bub&&b.inB){const k=LG.idx(b.x-O[0],b.z-O[2]);if(k>=0){b.vx+=LG.fx[k]*dt*.2*inert(b);b.vz+=LG.fz[k]*dt*.2*inert(b)}}else{const f=lfAt(b.x*SL,b.z*SL);if(f){const g=f.pull(b.x*SL,b.z*SL);b.vx+=g[0]/SL*dt*inert(b);b.vz+=g[1]/SL*dt*inert(b)}}b.vx*=d;b.vy*=d;b.vz*=d;b.vy-=b.y*.02*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;
   if(bub&&b.inB&&nb<256){const j=nb++;BR[j]=b;BX[j]=b.x-O[0];BY[j]=b.y-O[1];BZ[j]=b.z-O[2];BP[j]=GL*gm(b.pull);BG[j]=(30+14*Math.cbrt(b.pull))**2;BC[j]=b.cap*b.cap;BD[j]=(b.dr||0)**2;BL[j]=b.lum;BM[j]=b.mode}}
  if(bub){const damp=Math.exp(-.2*dt),jt=.25*dt;
   // use whichever is faster on this machine: the graphics card wins once many stars are pulling on the gas
