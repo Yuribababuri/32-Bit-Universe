@@ -139,7 +139,7 @@ function Grid(n,ext,G,soft){const cell=2*ext/n,cnt=new Float32Array(n*n),fx=new 
  for(let a=-R;a<=R;a++)for(let b=-R;b<=R;b++){if(!a&&!b)continue;const dx=a*cell,dz=b*cell,q=dx*dx+dz*dz+soft;K.push([a,b,G*dx/(q*Math.sqrt(q)),G*dz/(q*Math.sqrt(q))])}
  return{n,ext,cell,cnt,fx,fz,
   idx(x,z){const i=Math.floor((x+ext)/cell),j=Math.floor((z+ext)/cell);return i<0||j<0||i>=n||j>=n?-1:i*n+j},
-  build(X,Z,al,M){cnt.fill(0);for(let p=0;p<M;p++){if(!al[p])continue;const k=this.idx(X[p],Z[p]);if(k>=0)cnt[k]++}
+  build(X,Z,al,M){this.ver=(this.ver||0)+1;cnt.fill(0);for(let p=0;p<M;p++){if(!al[p])continue;const k=this.idx(X[p],Z[p]);if(k>=0)cnt[k]++}
    for(let i=0;i<n;i++)for(let j=0;j<n;j++){let ax=0,az=0;for(const[a,b,kx,kz]of K){const ii=i+a,jj=j+b;if(ii<0||jj<0||ii>=n||jj>=n)continue;const c=cnt[ii*n+jj];if(c){ax+=c*kx;az+=c*kz}}fx[i*n+j]=ax;fz[i*n+j]=az}},
   densest(){let m=0,k=-1;for(let i=0;i<n*n;i++)if(cnt[i]>m){m=cnt[i];k=i}return k<0?null:{c:m,x:(Math.floor(k/n)+.5)*cell-ext,z:(k%n+.5)*cell-ext}}}}
 // ================= universe: a 1:25 model of the observable universe, 3.6 billion ly wide =================
@@ -171,15 +171,15 @@ const GFP={VA:.04,G:.0008,CS2:.004},LFP={G:.03,P:.3};
 const GF=(()=>{const n=128,cell=2*UEXT/n,nn=n*n,rho=new Float32Array(nn).fill(1),u=new Float32Array(nn),w=new Float32Array(nn),gx=new Float32Array(nn),gz=new Float32Array(nn),tmp=new Float32Array(nn),bl=new Float32Array(nn),px=new Float32Array(nn),pz=new Float32Array(nn),f=new Float32Array(nn);
  const psi=new Float32Array(nn);for(let i=0;i<nn;i++)psi[i]=hh(i/n|0,i%n,40,0)-.5;boxBlur(psi,bl,tmp,n,3,1);boxBlur(bl,psi,tmp,n,2,1);
  for(let i=0;i<n;i++)for(let j=0;j<n;j++){u[i*n+j]=-(psi[(i+1)%n*n+j]-psi[(i+n-1)%n*n+j])*GFP.VA;w[i*n+j]=-(psi[i*n+(j+1)%n]-psi[i*n+(j+n-1)%n])*GFP.VA}
- let acc=0,peak=1;const G=GFP.G,CS2=GFP.CS2,DT=1;
+ let acc=0,peak=1,ver=0;const G=GFP.G,CS2=GFP.CS2,DT=1;
  function adv(){// donor-cell advection, x then z, mass-conserving
   f.fill(0);for(let i=0;i<n;i++){const ip=(i+1)%n;for(let j=0;j<n;j++){const a=i*n+j,b=ip*n+j,v=(u[a]+u[b])*.5*DT,fl=v>0?rho[a]*v:rho[b]*v;f[a]-=fl;f[b]+=fl}}for(let k=0;k<nn;k++)rho[k]+=f[k];
   f.fill(0);for(let i=0;i<n;i++)for(let j=0;j<n;j++){const a=i*n+j,b=i*n+(j+1)%n,v=(w[a]+w[b])*.5*DT,fl=v>0?rho[a]*v:rho[b]*v;f[a]-=fl;f[b]+=fl}for(let k=0;k<nn;k++)rho[k]=Math.max(.02,rho[k]+f[k])}
  function tick(){gravField(rho,gx,gz,n,1,[1,2,4,8,16],tmp,bl);boxBlur(rho,bl,tmp,n,1,1);const d=Math.exp(-.02*DT);peak=0;
   for(let i=0;i<n;i++)for(let j=0;j<n;j++){const k=i*n+j,r=Math.max(.05,bl[k]);
    const pk=CS2*(1/r+1);let a=(u[k]+DT*(G*gx[k]-pk*(bl[(i+1)%n*n+j]-bl[(i+n-1)%n*n+j])*.5))*d,c=(w[k]+DT*(G*gz[k]-pk*(bl[i*n+(j+1)%n]-bl[i*n+(j+n-1)%n])*.5))*d;
-   const s=Math.hypot(a,c);if(s>.3){a*=.3/s;c*=.3/s}u[k]=a;w[k]=c;if(rho[k]>peak)peak=rho[k]}adv()}
- return{n,cell,rho,u,w,gx,gz,get peak(){return peak},
+   const s=Math.hypot(a,c);if(s>.3){a*=.3/s;c*=.3/s}u[k]=a;w[k]=c;if(rho[k]>peak)peak=rho[k]}adv();ver++}
+ return{n,cell,rho,u,w,gx,gz,get peak(){return peak},get ver(){return ver},
   step(dt){acc+=dt;while(acc>=1){acc-=1;tick()}},// one gas update per second of game time
   at(x,z){const fi=(x+UEXT)/cell-.5,fj=(z+UEXT)/cell-.5,i0=Math.floor(fi),j0=Math.floor(fj),a=fi-i0,b=fj-j0,I=k=>(k%n+n)%n,i1=I(i0+1),j1=I(j0+1),ia=I(i0),ja=I(j0);
    return(rho[ia*n+ja]*(1-a)+rho[i1*n+ja]*a)*(1-b)+(rho[ia*n+j1]*(1-a)+rho[i1*n+j1]*a)*b}}})();
@@ -188,11 +188,11 @@ const LFE=480,LFN=96,LFC=2*LFE/LFN,LFK=.6;// LFK: tracer mass eaten per solar ma
 function LField(ci,cj){const n=LFN,nn=n*n,cx=ci*2*LFE,cz=cj*2*LFE,x0=cx-LFE,z0=cz-LFE,dx=new Float32Array(nn),dz=new Float32Array(nn),vx=new Float32Array(nn),vz=new Float32Array(nn),m=new Float32Array(nn),m0=new Float32Array(nn),
   rho=new Float32Array(nn),gx=new Float32Array(nn),gz=new Float32Array(nn),tmp=new Float32Array(nn),bl=new Float32Array(nn),sm=new Float32Array(nn),head=new Int32Array(nn),next=new Int32Array(nn);
  const W=i=>(i%n+n)%n;let mu=0;for(let i=0;i<n;i++)for(let j=0;j<n;j++){const k=i*n+j;m0[k]=m[k]=GF.at(x0+(i+.5)*LFC,z0+(j+.5)*LFC);mu+=m[k]}mu/=nn;
- const F={ci,cj,key:ci+','+cj,cx,cz,x0,z0,mu,rho:sm,dx,dz,m,m0,gx,gz,used:T,acc:0,
+ const F={ver:0,ci,cj,key:ci+','+cj,cx,cz,x0,z0,mu,rho:sm,dx,dz,m,m0,gx,gz,used:T,acc:0,
   deposit(){rho.fill(0);head.fill(-1);for(let k=0;k<nn;k++){const ex=((k/n|0)+.5)*LFC+dx[k],ez=(k%n+.5)*LFC+dz[k],fi=ex/LFC-.5,fj=ez/LFC-.5,i0=Math.floor(fi),j0=Math.floor(fj),a=fi-i0,b=fj-j0;
     for(const[ii,jj,wt]of[[i0,j0,(1-a)*(1-b)],[i0+1,j0,a*(1-b)],[i0,j0+1,(1-a)*b],[i0+1,j0+1,a*b]])rho[W(ii)*n+W(jj)]+=m[k]*wt;
     const c=W(Math.round(fi))*n+W(Math.round(fj));next[k]=head[c];head[c]=k}},
-  tick(dt){this.deposit();const gas=sm;boxBlur(rho,gas,tmp,n,1,1);
+  tick(dt){this.ver++;this.deposit();const gas=sm;boxBlur(rho,gas,tmp,n,1,1);
    for(const b of bodies){if(b.kind==='cloud')continue;const i=Math.floor((b.x*SL-x0)/LFC),j=Math.floor((b.z*SL-z0)/LFC);if(i>=0&&j>=0&&i<n&&j<n)rho[i*n+j]+=gm(b.mass)*1.5*mu}
    gravField(rho,gx,gz,n,1,[1,2,4,8,16],tmp,bl);const G=LFP.G*LFC/mu,P=LFP.P*LFC,d=Math.exp(-.08*dt);
    for(let k=0;k<nn;k++){const ex=((k/n|0)+.5)*LFC+dx[k],ez=(k%n+.5)*LFC+dz[k],i=W(Math.round(ex/LFC-.5)),j=W(Math.round(ez/LFC-.5)),c=i*n+j,r=Math.max(.05*mu,gas[c]),pk=P*(1/r+1/mu);
@@ -211,12 +211,13 @@ function LField(ci,cj){const n=LFN,nn=n*n,cx=ci*2*LFE,cz=cj*2*LFE,x0=cx-LFE,z0=c
   kick(x,z,r,str){for(let k=0;k<nn;k++){const ex=x0+((k/n|0)+.5)*LFC+dx[k]-x,ez=z0+(k%n+.5)*LFC+dz[k]-z,d=Math.hypot(ex,ez);if(d<r*2&&d>.01){const a=str*(1-d/(r*2))/d;vx[k]-=ex*a;vz[k]-=ez*a}}},
   eat(x,z,amt){const ci=Math.round((x-x0)/LFC-.5),cj=Math.round((z-z0)/LFC-.5);let tot=0;const L=[];
    for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const i=W(ci+a),j=W(cj+b);for(let k=head[i*n+j];k>=0;k=next[k]){L.push(k);tot+=m[k]}}
-   if(tot<=1e-6)return 0;const f=Math.min(.6,amt/tot);for(const k of L)m[k]*=1-f;return f*tot}};
+   if(tot<=1e-6)return 0;F.ver++;const f=Math.min(.6,amt/tot);for(const k of L)m[k]*=1-f;return f*tot}};
  F.deposit();boxBlur(rho,sm,tmp,n,1,0);return F}
 const lfs=new Map();
 function lfAt(x,z){const ci=Math.round(x/(2*LFE)),cj=Math.round(z/(2*LFE));return lfs.get(ci+','+cj)}
 function lfEnsure(x,z){const ci=Math.round(x/(2*LFE)),cj=Math.round(z/(2*LFE)),k=ci+','+cj;let f=lfs.get(k);if(!f){if(Math.abs(ci*2*LFE)>UEXT||Math.abs(cj*2*LFE)>UEXT)return null;f=LField(ci,cj);lfs.set(k,f);
-  if(lfs.size>6){let o=null;for(const g of lfs.values())if(g!==f&&(!o||g.used<o.used))o=g;lfs.delete(o.key)}}f.used=T;return f}
+  if(lfs.size>6){let o=null;for(const g of lfs.values())if(g!==f&&(!o||g.used<o.used))o=g;lfs.delete(o.key)}
+  const used=new Set([...lfs.values()].map(g=>g.slot));for(let s=0;s<6;s++)if(!used.has(s)){f.slot=s;break}}f.used=T;return f}
 let lfT=1;function fieldsStep(dt){GF.step(dt);lfT+=dt;if(lfT>1){lfT=0;for(const b of bodies)lfEnsure(b.x*SL,b.z*SL);if(cam.dist<3000)lfEnsure(cam.F[0],cam.F[2])}for(const f of lfs.values())f.step(dt)}
 // gas density at a point, in multiples of the universe's average
 function densG(x,z){let d=GF.at(x,z);for(const q of edits){const dx=x-q.x,dz=z-q.z,r2=dx*dx+dz*dz;if(r2<q.r*q.r*9)d+=q.a*Math.exp(-r2/(q.r*q.r))}return Math.max(.02,d)}
@@ -349,7 +350,7 @@ function collapse(b){const m=b.mass,spin=Math.abs(b.L||0)/((b.nc||0)+5),pb=m<.35
  log('Cloud #'+b.id+' was spinning so fast it split in two: protostars #'+b.id+' and #'+c.id+' now orbit each other. A binary star is forming.','#ffb070');mile('binary')}
 function directBH(b){const m=b.mass,nm=name(b);flash(b,'#ffffff',50,2,3);if(b.inB)shock(b,28,50,2);if(b.planets.length)log('Its '+b.planets.length+' planet'+(b.planets.length>1?'s were':' was')+' swallowed.','#ff9a5a');b.planets=[];b.kind='bh';b.ph='';b.mass=m*.9;log(nm+' grew past 150 M☉ by feeding on gas. Too heavy to hold itself up, it collapsed straight into a black hole.','#ff8a30');mile('bh')}
 function civ(p){log('A civilisation on planet '+p.n+' built particle accelerators and made elements nature never could, from americium to oganesson.','#ff60d0');for(let i=0;i<NE;i++)if(EL[i].cat==='s')discover(i);mile('civ')}
-let galT=0;
+let galT=0,phyN=0,lastG=false,gpuMs=.5,cpuK=2e-5;
 function step(dt){T+=dt;fieldsStep(dt);
  for(const b of bodies)if(!b.dead)bodyStep(b,dt);bodies=bodies.filter(b=>!b.dead);
  const O=bub?bub.O:[0,0,0];
@@ -369,7 +370,13 @@ function step(dt){T+=dt;fieldsStep(dt);
  for(const b of bodies){const d=Math.exp(-(b.kind==='cloud'?.04:.004)*dt);if(bub&&b.inB){const k=LG.idx(b.x-O[0],b.z-O[2]);if(k>=0){b.vx+=LG.fx[k]*dt*.2;b.vz+=LG.fz[k]*dt*.2}}else{const f=lfAt(b.x*SL,b.z*SL);if(f){const g=f.pull(b.x*SL,b.z*SL);b.vx+=g[0]/SL*dt;b.vz+=g[1]/SL*dt}}b.vx*=d;b.vy*=d;b.vz*=d;b.vy-=b.y*.02*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;
   if(bub&&b.inB&&nb<256){const j=nb++;BR[j]=b;BX[j]=b.x-O[0];BY[j]=b.y-O[1];BZ[j]=b.z-O[2];BP[j]=GL*gm(b.pull);BG[j]=(30+14*Math.cbrt(b.pull))**2;BC[j]=b.cap*b.cap;BD[j]=(b.dr||0)**2;BL[j]=b.lum;BM[j]=b.mode}}
  if(bub){const damp=Math.exp(-.2*dt),jt=.25*dt;
-  for(let i=0;i<N;i++){if(!alive[i])continue;let x=px[i],y=py[i],z=pz[i],ax=0,ay=-y*.15,az=0,h=0,gone=0;const k=LG.idx(x,z);if(k>=0){ax+=LG.fx[k];az+=LG.fz[k]}
+  // use whichever is faster on this machine: the graphics card wins once many stars are pulling on the gas
+  const useG=GPU&&(++phyN%150===0?!lastG:cpuK*N*(nb+1)>gpuMs),t0=performance.now();lastG=useG;
+  if(useG){const R=GPU.physics(dt,nb,O);
+   for(let i=0;i<N;i++){if(!alive[i])continue;const o=i*8,c=R[o+6];
+    if(c>=0){alive[i]=0;if(c>=1000){const b=BR[c-1000];b.disk[pe[i]]=(b.disk[pe[i]]||0)+1}else{const j=c|0,b=BR[j],dx=BX[j]-px[i],dz=BZ[j]-pz[i];b.mass+=PM;if(b.kind==='cloud'){b.L=(b.L||0)+(-dx*(vz[i]-b.vz)+dz*(vx[i]-b.vx));b.nc=(b.nc||0)+1}b.comp[pe[i]]=(b.comp[pe[i]]||0)+1;b.lastAcc=T}continue}
+    px[i]=R[o];py[i]=R[o+1];pz[i]=R[o+2];vx[i]=R[o+3];vy[i]=R[o+4];vz[i]=R[o+5];heat[i]=R[o+7]}}
+  else  for(let i=0;i<N;i++){if(!alive[i])continue;let x=px[i],y=py[i],z=pz[i],ax=0,ay=-y*.15,az=0,h=0,gone=0;const k=LG.idx(x,z);if(k>=0){ax+=LG.fx[k];az+=LG.fz[k]}
    for(let j=0;j<nb;j++){const dx=BX[j]-x,dy=BY[j]-y,dz=BZ[j]-z,r2=dx*dx+dy*dy+dz*dz,m=BM[j];
     if(m===1&&r2<BC[j]){const b=BR[j];alive[i]=0;b.mass+=PM;if(b.kind==='cloud'){b.L=(b.L||0)+(-dx*(vz[i]-b.vz)+dz*(vx[i]-b.vx));b.nc=(b.nc||0)+1}b.comp[pe[i]]=(b.comp[pe[i]]||0)+1;b.lastAcc=T;gone=1;break}
     if(m===2&&r2<BD[j]){const b=BR[j];alive[i]=0;b.disk[pe[i]]=(b.disk[pe[i]]||0)+1;gone=1;break}
@@ -379,6 +386,7 @@ function step(dt){T+=dt;fieldsStep(dt);
    if(gone)continue;const a2=ax*ax+ay*ay+az*az;if(a2>6400){const s=80/Math.sqrt(a2);ax*=s;ay*=s;az*=s}
    let u=(vx[i]+ax*dt)*damp+(Math.random()-.5)*jt,v=(vy[i]+ay*dt)*damp+(Math.random()-.5)*jt,w=(vz[i]+az*dt)*damp+(Math.random()-.5)*jt;
    x+=u*dt;y+=v*dt;z+=w*dt;if(x*x+z*z>BRAD*BRAD*1.06){u*=-.5;w*=-.5}px[i]=x;py[i]=y;pz[i]=z;vx[i]=u;vy[i]=v;vz[i]=w;heat[i]=h>1.3?1.3:h}
+  {const ms=performance.now()-t0;if(useG)gpuMs=gpuMs*.9+ms*.1;else cpuK=cpuK*.9+ms/(N*(nb+1))*.1}
   for(const s of shocks){const r0=s.r;s.r+=s.v*dt;const vmin=s.v*.55,sx=s.x-O[0],sy=s.y-O[1],sz=s.z-O[2];for(let i=0;i<N;i++){if(!alive[i])continue;const dx=px[i]-sx,dy=py[i]-sy,dz=pz[i]-sz,d=Math.hypot(dx,dy,dz);if(d<r0-1||d>s.r+1||d<.5)continue;const vr=(vx[i]*dx+vy[i]*dy+vz[i]*dz)/d;if(vr<vmin){const a=(vmin-vr)/d*s.str;vx[i]+=dx*a;vy[i]+=dy*a*.4;vz[i]+=dz*a}const sc=Math.floor((Math.atan2(dz,dx)+Math.PI)/6.2832*8)%8;s.sec[sc*3]++;s.sec[sc*3+1]+=dx/d;s.sec[sc*3+2]+=dz/d}
    if(s.r>s.max){s.done=1;let made=0;for(let q=0;q<8&&made<2;q++){if(s.sec[q*3]<26)continue;const l=Math.hypot(s.sec[q*3+1],s.sec[q*3+2])||1,x=s.x+s.sec[q*3+1]/l*s.max*.8,z=s.z+s.sec[q*3+2]/l*s.max*.8;if(Math.hypot(x-O[0],z-O[2])<BRAD-10&&!bodies.some(b=>Math.hypot(b.x-x,b.z-z)<10)){const c=mk({kind:'cloud',x,y:s.y,z,boost:.35,dens:1.3});made++;log('The shockwave from '+s.src+' squeezed nearby gas: cloud #'+c.id+' is collapsing into a new star.','#a0b8ff');mile('trigger')}}}}
   shocks=shocks.filter(s=>!s.done);
@@ -443,6 +451,109 @@ function drawGrid(F){const sp=Math.pow(2,Math.round(Math.log2(cam.dist/9))),i0=M
  for(let a=0;a<=GN;a++)for(let c=0;c<GN;c++){put(a,c);put(a,c+1);put(c,a);put(c+1,a)}
  gl.useProgram(lprog);gl.uniformMatrix4fv(uLVP,false,VP);gl.bindVertexArray(gvao);gl.bindBuffer(gl.ARRAY_BUFFER,gbuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,GB,0,n);gl.drawArrays(gl.LINES,0,n/7);gl.useProgram(prog)}
 gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.disable(gl.DEPTH_TEST);
+// ================= GPU work =================
+// The endless gas field, the gravity grid and the live gas physics all run on the graphics card. The processor only sends small updates.
+const GPU=(()=>{try{
+ const mkP=(vs,fs,tf)=>{const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,vs));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));if(tf)gl.transformFeedbackVaryings(p,tf,gl.INTERLEAVED_ATTRIBS);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw gl.getProgramInfoLog(p);
+  const U={};const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const a=gl.getActiveUniform(p,i),nm=a.name.replace(/\[0\]$/,'');U[nm]=gl.getUniformLocation(p,a.name)}return{p,U}};
+ const ftex=(fmt,w,h,layers)=>{const t=gl.createTexture(),T=layers?gl.TEXTURE_2D_ARRAY:gl.TEXTURE_2D;gl.bindTexture(T,t);gl.texParameteri(T,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(T,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(T,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(T,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  if(layers)gl.texStorage3D(T,1,fmt,w,h,layers);else gl.texStorage2D(T,1,fmt,w,h);return t};
+ const HASH=`uint hu(int i,int j,int l,int k){uint h=(uint(i)*374761393u)^(uint(j)*668265263u)^(uint(l+3)*1597334677u)^(uint(k+7)*1274126177u);h=(h^(h>>13))*1103515245u;h^=h>>16;h=(h^(h>>15))*2246822519u;h^=h>>13;return h;}
+float hh(int i,int j,int l,int k){return float(hu(i,j,l,k))/4294967296.;}`;
+ // ---- the gas lattice, built entirely in the vertex shader from the vertex number
+ const LAT=mkP(`#version 300 es
+precision highp float;precision highp int;precision highp sampler2D;precision highp sampler2DArray;
+uniform mat4 vp;uniform float sc,uS,uUEXT,uGFc,uLFC,uLFE,uHR2;uniform int uL,uHS,uHasPM,uNH,uNE,uDV,uUseF;uniform ivec2 uC;uniform vec2 uBase;uniform vec4 uPM;uniform vec3 uF,uH0,uH1;
+uniform vec2 uHo[12];uniform vec4 uE[60];uniform vec4 uFO[6];uniform sampler2D uGF;uniform sampler2DArray uFT;
+out vec4 vc;flat out int vk;
+${HASH}
+float gf(int i,int j){return texelFetch(uGF,ivec2((j%128+128)%128,(i%128+128)%128),0).r;}
+float densG(vec2 r){vec2 a=r+uF.xz;float fi=(a.x+uUEXT)/uGFc-.5,fj=(a.y+uUEXT)/uGFc-.5;int i0=int(floor(fi)),j0=int(floor(fj));float A=fi-float(i0),B=fj-float(j0);
+ float d=(gf(i0,j0)*(1.-A)+gf(i0+1,j0)*A)*(1.-B)+(gf(i0,j0+1)*(1.-A)+gf(i0+1,j0+1)*A)*B;
+ for(int k=0;k<60;k++){if(k>=uNE)break;vec4 q=uE[k];vec2 dd=r-q.xy;float r2=dot(dd,dd);if(r2<q.z*q.z*9.)d+=q.w*exp(-r2/(q.z*q.z));}return max(.02,d);}
+vec4 ft(int i,int j,int f){return texelFetch(uFT,ivec3(j,i,f),0);}
+float taper(vec2 q,vec2 o){float e=min(min(q.x-o.x,o.x+2.*uLFE-q.x),min(q.y-o.y,o.y+2.*uLFE-q.y))/(uLFE*.25);return e>=1.?1.:e<=0.?0.:e*e*(3.-2.*e);}
+vec3 dcol(float d){float t=clamp((log2(max(d,.01))+3.)/6.,0.,1.),u=t*3.;vec3 S0=vec3(.05,.1,.45),S1=vec3(.35,.3,.95),S2=vec3(1.,.55,.15),S3=vec3(1.,1.,.9);
+ return u<1.?mix(S0,S1,u):u<2.?mix(S1,S2,u-1.):mix(S2,S3,u-2.);}
+void cull(){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;vc=vec4(0.);vk=4;}
+void main(){int id=gl_VertexID,n2=2*uHS,di=id/n2-uHS,dj=id%n2-uHS,i=uC.x+di,j=uC.y+dj;
+ vec2 q=vec2(uBase.x+(float(di)+.5+(hh(i,j,uL,0)-.5)*.35)*uS,uBase.y+(float(dj)+.5+(hh(i,j,uL,2)-.5)*.35)*uS);float y=(hh(i,j,uL,1)-.5)*min(uS*1.1,900.)-uF.y;
+ if(uHasPM==1&&q.x>uPM.x&&q.x<uPM.y&&q.y>uPM.z&&q.y<uPM.w){cull();return;}
+ if(abs(q.x+uF.x)>uUEXT||abs(q.y+uF.z)>uUEXT){cull();return;}
+ vec2 X=q;float mr=1.,rr=1.;
+ if(uUseF==1)for(int f=0;f<6;f++){vec4 o=uFO[f];if(o.z<.5)continue;if(q.x<o.x||q.y<o.y||q.x>=o.x+2.*uLFE||q.y>=o.y+2.*uLFE)continue;
+  float fi=(q.x-o.x)/uLFC-.5,fj=(q.y-o.y)/uLFC-.5;int i0=clamp(int(floor(fi)),0,94),j0=clamp(int(floor(fj)),0,94);float a=clamp(fi-float(i0),0.,1.),b=clamp(fj-float(j0),0.,1.);
+  vec4 L=(ft(i0,j0,f)*(1.-a)+ft(i0+1,j0,f)*a)*(1.-b)+(ft(i0,j0+1,f)*(1.-a)+ft(i0+1,j0+1,f)*a)*b;float t=taper(q,o.xy);X=q+L.xy*t;mr=L.z;
+  int ei=int(floor((X.x-o.x)/uLFC)),ej=int(floor((X.y-o.y)/uLFC));if(ei>=0&&ej>=0&&ei<96&&ej<96)rr=max(.02,1.+(ft(ei,ej,f).w-1.)*taper(X,o.xy));break;}
+ float fade=1.;if(uS<60.)for(int h=0;h<12;h++){if(h>=uNH)break;vec2 dd=q-uHo[h];float d2=dot(dd,dd);if(d2<uHR2){float r=sqrt(d2/uHR2);fade=min(fade,r<.8?0.:(r-.8)/.2);}}
+ if(fade<=0.){cull();return;}
+ if(hh(i,j,uL,3)>densG(q)*mr){cull();return;}
+ float dd=densG(X)*rr;vec3 c=uDV==1?dcol(dd):(hh(i,j,uL,4)<.08?uH1:uH0);float br=(uDV==1?.35:.2*min(dd,3.))*fade;
+ gl_Position=vp*vec4(X.x,y,X.y,1.);float ps=uS*.27*sc/max(gl_Position.w,1e-6);vc=vec4(c*br*(ps<1.?max(ps*ps,.02)*3.:2.2),1.);vk=4;gl_PointSize=1.;}`,FS);
+ const gfT=ftex(gl.R32F,128,128),fT=ftex(gl.RGBA32F,LFN,LFN,6),lvao=gl.createVertexArray();let gfV=-1;const fbuf=new Float32Array(LFN*LFN*4),slotV=new Array(6).fill(-1),slotK=new Array(6).fill('');
+ function lattice(F,holes,NF){const P=LAT.p,U=LAT.U;gl.useProgram(P);gl.bindVertexArray(lvao);
+  if(GF.ver!==gfV){gfV=GF.ver;gl.bindTexture(gl.TEXTURE_2D,gfT);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,128,128,gl.RED,gl.FLOAT,GF.rho)}
+  const fo=new Float32Array(24);
+  for(const f of NF){if(f.slot===undefined)continue;const s=f.slot;if(slotV[s]!==f.ver||slotK[s]!==f.key){slotV[s]=f.ver;slotK[s]=f.key;const nn=LFN*LFN;for(let k=0;k<nn;k++){fbuf[k*4]=f.dx[k];fbuf[k*4+1]=f.dz[k];fbuf[k*4+2]=f.m[k]/Math.max(1e-6,f.m0[k]);fbuf[k*4+3]=f.rho[k]/f.mu}
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY,fT);gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,s,LFN,LFN,1,gl.RGBA,gl.FLOAT,fbuf)}
+   fo[s*4]=f.x0-F[0];fo[s*4+1]=f.z0-F[2];fo[s*4+2]=1}
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,gfT);gl.uniform1i(U.uGF,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,fT);gl.uniform1i(U.uFT,1);gl.activeTexture(gl.TEXTURE0);
+  gl.uniformMatrix4fv(U.vp,false,VP);gl.uniform1f(U.sc,H/(2*Math.tan(FOV/2)));gl.uniform1f(U.uUEXT,UEXT);gl.uniform1f(U.uGFc,GF.cell);gl.uniform1f(U.uLFC,LFC);gl.uniform1f(U.uLFE,LFE);gl.uniform1f(U.uHR2,(BRAD*SL)**2);
+  gl.uniform3f(U.uF,F[0],F[1],F[2]);gl.uniform3fv(U.uH0,ECOL[0]);gl.uniform3fv(U.uH1,ECOL[1]);gl.uniform1i(U.uDV,dview?1:0);gl.uniform1i(U.uHS,HS);gl.uniform4fv(U.uFO,fo);
+  const ho=new Float32Array(24);let nh=0;for(const h of holes){if(nh>=12)break;ho[nh*2]=h[0]-F[0];ho[nh*2+1]=h[1]-F[2];nh++}gl.uniform2fv(U.uHo,ho);gl.uniform1i(U.uNH,nh);
+  const E=new Float32Array(240);let ne=0;for(const q of edits){if(ne>=60)break;E[ne*4]=q.x-F[0];E[ne*4+1]=q.z-F[2];E[ne*4+2]=q.r;E[ne*4+3]=q.a;ne++}gl.uniform4fv(U.uE,E);gl.uniform1i(U.uNE,ne);
+  const lb=Math.max(0,Math.floor(Math.log2(Math.max(1,cam.dist*.003/S0))));let pm=null;
+  for(let l=lb;l<=24;l++){const s=S0*2**l,ci=Math.round(F[0]/(2*s))*2,cj=Math.round(F[2]/(2*s))*2;
+   gl.uniform1i(U.uL,l);gl.uniform1f(U.uS,s);gl.uniform2i(U.uC,ci,cj);gl.uniform2f(U.uBase,ci*s-F[0],cj*s-F[2]);gl.uniform1i(U.uUseF,s<240&&NF.length?1:0);
+   gl.uniform1i(U.uHasPM,pm?1:0);if(pm)gl.uniform4f(U.uPM,pm[0]-F[0],pm[1]-F[0],pm[2]-F[2],pm[3]-F[2]);
+   gl.drawArrays(gl.POINTS,0,4*HS*HS);const ext=HS*s;pm=[ci*s-ext,ci*s+ext,cj*s-ext,cj*s+ext];if(ext>UEXT*1.5)break}
+  gl.useProgram(prog)}
+ // ---- the gravity-well grid, with its depth worked out per vertex
+ const GRD=mkP(`#version 300 es
+precision highp float;precision highp int;uniform mat4 vp;uniform vec4 uW[120];uniform int uNW,uGN;uniform float uSp,uS2,uFy;uniform vec2 uG0;out vec4 vc;
+void main(){int id=gl_VertexID,q=id/4,r=id%4,a=q/uGN,c=q%uGN,na=r==0?a:r==1?a:r==2?c:c+1,nc=r==0?c:r==1?c+1:a;
+ float x=uG0.x+float(na)*uSp,z=uG0.y+float(nc)*uSp,ds=0.;for(int k=0;k<120;k++){if(k>=uNW)break;vec2 d=vec2(x,z)-uW[k].xy;ds+=uW[k].z/(dot(d,d)/uS2+1.);}
+ float dep=3.*tanh(ds/3.),h=float(uGN)*.5,e=length(vec2(float(na)-h,float(nc)-h))/h,fade=max(0.,1.-e*e),t=min(1.,dep/1.5);
+ gl_Position=vp*vec4(x,-dep*uSp-uFy,z,1.);vc=vec4(.25+.75*t,.3+.35*t,.85-.35*t,(.16+.5*t)*fade);}`,`#version 300 es
+precision highp float;in vec4 vc;out vec4 o;void main(){o=vec4(vc.rgb*vc.a,0.);}`);
+ function grid(F){const sp=Math.pow(2,Math.round(Math.log2(cam.dist/9))),i0=Math.round(F[0]/sp)-GN/2,j0=Math.round(F[2]/sp)-GN/2,ext=GN/2*sp,Wl=[];
+  for(const b of bodies){const x=b.x*SL,z=b.z*SL;if(Math.abs(x-F[0])>ext+sp*12||Math.abs(z-F[2])>ext+sp*12)continue;const m=b.kind==='cloud'?b.mass+b.boost:b.mass;Wl.push([x-F[0],z-F[2],.28*Math.log1p(m*3)]);
+   for(const p of b.planets){const q=planetPos(b,p);Wl.push([q[0]*SL-F[0],q[2]*SL-F[2],.28*Math.log1p((p.code===2?.002:p.code===3?.0005:.00003)*3e3)])}}
+  if(Wl.length>120)Wl.sort((a,b)=>b[2]-a[2]);const n=Math.min(120,Wl.length),W4=new Float32Array(480);for(let k=0;k<n;k++){W4[k*4]=Wl[k][0];W4[k*4+1]=Wl[k][1];W4[k*4+2]=Wl[k][2]}
+  const U=GRD.U;gl.useProgram(GRD.p);gl.bindVertexArray(lvao);gl.uniformMatrix4fv(U.vp,false,VP);gl.uniform4fv(U.uW,W4);gl.uniform1i(U.uNW,n);gl.uniform1i(U.uGN,GN);gl.uniform1f(U.uSp,sp);gl.uniform1f(U.uS2,(sp*1.1)**2);gl.uniform1f(U.uFy,F[1]);gl.uniform2f(U.uG0,i0*sp-F[0],j0*sp-F[2]);
+  gl.drawArrays(gl.LINES,0,4*GN*(GN+1));gl.useProgram(prog)}
+ // ---- live gas physics: one shader run per particle per step, using transform feedback
+ const PHY=mkP(`#version 300 es
+precision highp float;precision highp int;precision highp sampler2D;
+in vec4 aP;in vec4 aV;uniform sampler2D uB,uLG;uniform int uNB;uniform float dt,damp,jt,uR2,uLGe,uLGc,uEPS,uSeed;
+out vec3 oP;out vec3 oV;out float oC;out float oH;
+${HASH}
+void main(){oP=aP.xyz;oV=aV.xyz;oC=-2.;oH=0.;if(aP.w<.5)return;vec3 p=aP.xyz;vec3 a=vec3(0.,-p.y*.15,0.);float h=0.;
+ int li=int(floor((p.x+uLGe)/uLGc)),lj=int(floor((p.z+uLGe)/uLGc));if(li>=0&&lj>=0&&li<64&&lj<64){vec2 g=texelFetch(uLG,ivec2(lj,li),0).rg;a.x+=g.x;a.z+=g.y;}
+ for(int j=0;j<256;j++){if(j>=uNB)break;vec4 B0=texelFetch(uB,ivec2(j,0),0),B1=texelFetch(uB,ivec2(j,1),0),B2=texelFetch(uB,ivec2(j,2),0);vec3 d=B0.xyz-p;float r2=dot(d,d);int m=int(B2.x+.5);
+  if(m==1&&r2<B1.y){oC=float(j);return;}
+  if(m==2&&r2<B1.z){oC=1000.+float(j);return;}
+  h+=B1.w/(r2+1.);if(r2>B1.x)continue;float q=r2+uEPS,f=B0.w/(q*sqrt(q))*(1.-r2/B1.x);a+=d*f;a.x-=d.z*f*.35;a.z+=d.x*f*.35;
+  if(m==3&&r2<B1.z){float r=sqrt(r2)+.1;a-=d/r*30.;}}
+ float a2=dot(a,a);if(a2>6400.)a*=80./sqrt(a2);
+ int id=gl_VertexID,s=int(uSeed);vec3 rn=vec3(hh(id,s,7,0),hh(id,s,7,1),hh(id,s,7,2))-.5;
+ vec3 v=(aV.xyz+a*dt)*damp+rn*jt;p+=v*dt;if(p.x*p.x+p.z*p.z>uR2){v.x*=-.5;v.z*=-.5;}oP=p;oV=v;oC=-1.;oH=min(h,1.3);}`,`#version 300 es
+precision highp float;out vec4 o;void main(){o=vec4(0.);}`,['oP','oV','oC','oH']);
+ const bT=ftex(gl.RGBA32F,256,3),lgT=ftex(gl.RG32F,64,64),pin=new Float32Array(N*8),pout=new Float32Array(N*8),bdat=new Float32Array(256*3*4),lgdat=new Float32Array(64*64*2);
+ const pvao=gl.createVertexArray(),ibuf=gl.createBuffer(),obuf=gl.createBuffer(),tfo=gl.createTransformFeedback();gl.bindVertexArray(pvao);gl.bindBuffer(gl.ARRAY_BUFFER,ibuf);gl.bufferData(gl.ARRAY_BUFFER,pin.byteLength,gl.STREAM_DRAW);
+ const la=gl.getAttribLocation(PHY.p,'aP'),lv=gl.getAttribLocation(PHY.p,'aV');gl.enableVertexAttribArray(la);gl.vertexAttribPointer(la,4,gl.FLOAT,false,32,0);gl.enableVertexAttribArray(lv);gl.vertexAttribPointer(lv,4,gl.FLOAT,false,32,16);
+ gl.bindBuffer(gl.ARRAY_BUFFER,obuf);gl.bufferData(gl.ARRAY_BUFFER,pout.byteLength,gl.STREAM_READ);gl.bindBuffer(gl.ARRAY_BUFFER,null);gl.bindVertexArray(null);let seed=1,lgV=-1;
+ function physics(dt,nb,O){for(let i=0;i<N;i++){const o=i*8;pin[o]=px[i];pin[o+1]=py[i];pin[o+2]=pz[i];pin[o+3]=alive[i];pin[o+4]=vx[i];pin[o+5]=vy[i];pin[o+6]=vz[i]}
+  for(let j=0;j<nb;j++){let o=j*4;bdat[o]=BX[j];bdat[o+1]=BY[j];bdat[o+2]=BZ[j];bdat[o+3]=BP[j];o=(256+j)*4;bdat[o]=BG[j];bdat[o+1]=BC[j];bdat[o+2]=BD[j];bdat[o+3]=BL[j];bdat[(512+j)*4]=BM[j]}
+  gl.bindTexture(gl.TEXTURE_2D,bT);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,256,3,gl.RGBA,gl.FLOAT,bdat);
+  if(LG.ver!==lgV){lgV=LG.ver;for(let k=0;k<4096;k++){lgdat[k*2]=LG.fx[k];lgdat[k*2+1]=LG.fz[k]}gl.bindTexture(gl.TEXTURE_2D,lgT);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,64,64,gl.RG,gl.FLOAT,lgdat)}
+  const U=PHY.U;gl.useProgram(PHY.p);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,bT);gl.uniform1i(U.uB,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,lgT);gl.uniform1i(U.uLG,1);gl.activeTexture(gl.TEXTURE0);
+  gl.uniform1i(U.uNB,nb);gl.uniform1f(U.dt,dt);gl.uniform1f(U.damp,Math.exp(-.2*dt));gl.uniform1f(U.jt,.25*dt);gl.uniform1f(U.uR2,BRAD*BRAD*1.06);gl.uniform1f(U.uLGe,LG.ext);gl.uniform1f(U.uLGc,LG.cell);gl.uniform1f(U.uEPS,EPS2);gl.uniform1f(U.uSeed,seed=(seed+1)%100000);
+  gl.bindVertexArray(pvao);gl.bindBuffer(gl.ARRAY_BUFFER,ibuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,pin);
+  gl.enable(gl.RASTERIZER_DISCARD);gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK,tfo);gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,obuf);gl.beginTransformFeedback(gl.POINTS);gl.drawArrays(gl.POINTS,0,N);gl.endTransformFeedback();
+  gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,null);gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK,null);gl.disable(gl.RASTERIZER_DISCARD);
+  gl.bindBuffer(gl.ARRAY_BUFFER,obuf);gl.getBufferSubData(gl.ARRAY_BUFFER,0,pout);gl.bindBuffer(gl.ARRAY_BUFFER,null);gl.bindVertexArray(null);gl.useProgram(prog);return pout}
+ return{lattice,grid,physics}}catch(e){console.warn('GPU path unavailable, using the processor instead:',e);return null}})();
 let PX=3,W=0,H=0,VP=new Float32Array(16),eye=[0,0,0],basis=null;const FOV=55*Math.PI/180;
 const cam={yaw:.6,pitch:.85,dist:32,F:[0,0,0],goal:{t:'pt',p:[0,0,0]},gd:null,auto:true};
 function resize(){W=Math.max(1,Math.floor(innerWidth/PX));H=Math.max(1,Math.floor(innerHeight/PX));cv.width=W;cv.height=H}
@@ -469,6 +580,7 @@ function render(){camera();gl.viewport(0,0,W,H);gl.clearColor(.02,.016,.045,1);g
  const w=(D,i,x,y,z,r,g,b,a,s,k)=>{const o=i*9;D[o]=x;D[o+1]=y;D[o+2]=z;D[o+3]=r;D[o+4]=g;D[o+5]=b;D[o+6]=a;D[o+7]=s;D[o+8]=k};
  // gas lattice: finer near the camera, coarser with distance, out to the edge of the universe
  const NF=[...lfs.values()].filter(f=>Math.hypot(f.cx-F[0],f.cz-F[2])<cam.dist*4+2*LFE);const holes=[];if(bub)holes.push([bub.O[0]*SL,bub.O[2]*SL]);for(const s of snaps.values())holes.push([s.O[0]*SL,s.O[2]*SL]);const hr2=(BRAD*SL)**2;
+ if(GPU)GPU.lattice(F,holes,NF);else{
  const lb=Math.max(0,Math.floor(Math.log2(Math.max(1,cam.dist*.003/S0))));let pm=null;
  for(let l=lb;l<=24&&n<cap;l++){const s=S0*2**l;const ci=Math.round(F[0]/(2*s))*2,cj=Math.round(F[2]/(2*s))*2,big=l>=lb+2;
   for(let i=ci-HS;i<ci+HS&&n<cap;i++)for(let j=cj-HS;j<cj+HS&&n<cap;j++){const p=latticePt(i,j,l);
@@ -479,6 +591,7 @@ function render(){camera();gl.viewport(0,0,W,H);gl.clearColor(.02,.016,.045,1);g
    if(hh(i,j,l,3)>densG(p[0],p[2])*mr)continue;const dd=densG(X,Z)*rr,c=dview?dcol(dd):hh(i,j,l,4)<.08?H1:H0,br=(dview?.35:.2*Math.min(dd,3))*fade;
    w(d,n++,X-F[0],p[1]-F[1],Z-F[2],c[0]*br,c[1]*br,c[2]*br,1,s*.27,4)}
   const ext=HS*s;pm=[ci*s-ext,ci*s+ext,cj*s-ext,cj*s+ext];if(ext>UEXT*1.5)break}
+ }
  // frozen snapshots of gas you left behind
  if(cam.dist<4000)for(const sn of snaps.values()){const ox=sn.O[0]*SL-F[0],oz=sn.O[2]*SL-F[2];if(Math.hypot(ox,oz)>6000)continue;const A=sn.a,al=sn.alive,P=sn.pe;
   for(let i=0;i<N&&n<cap;i++){if(!al[i])continue;const e=P[i],c=ECOL[e],hv=e>1,b=(hv?.5:.2)*edge(A[0][i],A[2][i]);w(d,n++,ox+A[0][i]*SL,A[1][i]*SL-F[1],oz+A[2][i]*SL,c[0]*b,c[1]*b,c[2]*b,1,(hv?1:.6)*SL,4)}}
@@ -487,7 +600,7 @@ function render(){camera();gl.viewport(0,0,W,H);gl.clearColor(.02,.016,.045,1);g
  if(bub){const D=DB.data,ox=bub.O[0]*SL-F[0],oy=bub.O[1]*SL-F[1],oz=bub.O[2]*SL-F[2];let m=0;
   for(let i=0;i<N;i++){if(!alive[i])continue;const e=pe[i],hv=e>1;let c=ECOL[e],b=(hv?.5:.2)+heat[i]*(hv?.7:.9);if(dview){const k=LG.idx(px[i],pz[i]);c=dcol(k>=0?LG.cnt[k]/5.6:1);b=.35+heat[i]*.5}b*=edge(px[i],pz[i]);w(D,m++,ox+px[i]*SL,oy+py[i]*SL,oz+pz[i]*SL,c[0]*b,c[1]*b,c[2]*b,1,(hv?1:.6)*SL,4)}
   gl.bindVertexArray(DB.vao);gl.bindBuffer(gl.ARRAY_BUFFER,DB.buf);gl.bufferSubData(gl.ARRAY_BUFFER,0,D,0,m*9);gl.drawArrays(gl.POINTS,0,m)}
- if(gview)drawGrid(F);
+ if(gview){if(GPU)GPU.grid(F);else drawGrid(F)}
  const S=[],put=(p,c,s,k)=>S.push([p[0]*SL-F[0],p[1]*SL-F[1],p[2]*SL-F[2],c,s,k]);
  for(const b of bodies){const c=bodyCol(b),r=visR(b)*SL,p=[b.x,b.y,b.z];
   if(b.kind==='cloud'){}else if(b.kind==='bh')put(p,c,r*2/.36*1.6,1);else put(p,c,r*2/.3*(b.kind==='wd'||b.kind==='ns'?.8:1),0);
