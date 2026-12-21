@@ -89,6 +89,7 @@ button b{display:inline-block;width:18px;opacity:.6;font-weight:400}
   <div class="lab">View</div>
   <div class="row" id="view"><button data-view="0" class="on" title="Gas coloured by element" style="font-size:11px">Gas</button><button data-view="1" title="Gas coloured by density (V): dark blue is thin, orange and white are dense" style="font-size:11px">Density</button><button data-view="2" title="Doppler: anything moving towards you is blue, away from you red, magnified so slow motions show" style="font-size:11px">Doppler</button></div>
   <div class="row"><button id="gridb" class="on" title="Gravity-well grid (G): the sheet sinks under anything with mass">Gravity grid</button></div>
+  <div class="row"><button id="sysb" title="Open the solar system builder: place stars and planets, fling them and set off solar flares">System builder</button></div>
   <div class="lab">Pixel size</div>
   <div class="row" id="pix"><button data-px="1">S</button><button data-px="2" class="on">M</button><button data-px="3">L</button></div>
   <div class="lab">Drag to orbit. Right-drag or WASD to pan. Scroll to zoom: one smooth zoom from the whole universe down to a planet. Scroll in on a galaxy, a star cluster or a star to see it in more detail, or double-click it to fly there.</div>
@@ -1087,6 +1088,7 @@ function setTool(t){tool=t;document.querySelectorAll('[data-tool]').forEach(b=>b
 function setSpeed(s){speed=s;if(GX.ready)GX.setGrid(s>0&&s<=.1?256:128);document.querySelectorAll('[data-sp]').forEach(b=>b.classList.toggle('on',+b.dataset.sp===s))}
 document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
 document.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>setSpeed(+b.dataset.sp));
+$('sysb').onclick=()=>{const w=window.open('builder.html','builder');if(w)w.focus()};
 const setGrid=v=>{gview=v;$('gridb').classList.toggle('on',v)};$('gridb').onclick=()=>setGrid(!gview);
 const setView=v=>{dview=v===1;dopv=v===2;document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',+b.dataset.view===v))};document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(+b.dataset.view));
 document.querySelectorAll('[data-px]').forEach(b=>b.onclick=()=>{PX=+b.dataset.px;document.querySelectorAll('[data-px]').forEach(x=>x.classList.toggle('on',x===b));resize()});

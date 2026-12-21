@@ -2,6 +2,12 @@
 
 A 3D pixel-art universe game, built as a 1:25 model of the observable universe (3.6 billion light-years wide). It starts zoomed in on evenly spaced, frozen hydrogen and helium; nothing moves until you compress it. Gas fills the whole universe and streams in around the camera at a level of detail that matches the zoom. It clumps under its own gravity into stars, and galaxies build themselves from those stars; there are no prebuilt galaxy models. Fly anywhere, compress its gas into protostars, ignite fusion, and watch ignition shockwaves trigger new stars. Stars live real-feeling lifetimes (an M dwarf lasts about 6 hours at 1x speed), swell, collide and explode, forging all 118 elements by their real origins. Planets form only where heavy elements exist; zoom down to their surfaces to see oceans, continents, ice, clouds, gas bands and, eventually, city lights.
 
+## Solar system builder
+
+Press **System builder** in the game to open it in its own window (`app/builder.html`). Place stars of any class, white dwarfs, neutron stars and black holes, then rocky planets, ocean worlds, gas and ice giants, carbon worlds and ice dwarfs. It runs on the same physics as the galaxy: real masses, real distances and real Newtonian gravity between every pair of bodies, so a planet 1 AU from a Sun-like star takes exactly one year. Each new body starts on a circular orbit around whatever pulls hardest, so clicking beside a planet gives it a moon and a planet far from a tight binary circles both stars. Fling bodies and a dotted line shows where gravity will take them. Start from our real Solar System, TRAPPIST-1, a binary star or empty space.
+
+Stars flare. Pick a C, M, X or superflare and click a star, or drag from it to aim. Loops of plasma erupt from its surface and big flares launch a coronal mass ejection at its real speed (400 to 3,000 km/s), slowing time while it crosses. Planets it hits light up with auroras, and close to a flaring red dwarf it can strip their oceans away and sterilise any life. Stars also flare on their own; cool red dwarfs flare most.
+
 ## Play locally
 
 ```
