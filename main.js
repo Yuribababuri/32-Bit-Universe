@@ -27,6 +27,15 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
   });
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
+  // The solar system builder opens in its own window, so the universe keeps running behind it.
+  win.webContents.setWindowOpenHandler(({ url }) => url.split(/[?#]/)[0].endsWith('/app/builder.html') ? {
+    action: 'allow',
+    overrideBrowserWindowOptions: {
+      width: 1280, height: 800, minWidth: 800, minHeight: 560,
+      backgroundColor: '#05040b', title: '32 Bit Galaxy: System builder', autoHideMenuBar: true,
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
+    }
+  } : { action: 'deny' });
 }
 
 autoUpdater.on('checking-for-update', () => send('checking'));
